@@ -35,7 +35,7 @@ test('the boxes of a row are counted from their lines, not believed', () => {
   const { rect, cells } = snapCells(grey, given, 17, 1000, 1400);
   assert.equal(cells, 18);
   assert.ok(Math.abs(rect.x - 200) <= 2 && Math.abs(rect.w - 360) <= 3, JSON.stringify(rect));
-  assert.deepEqual(snapCells(() => 240, given, 17, 1000, 1400), { rect: given, cells: 17 });
+  assert.deepEqual(snapCells(() => 240, given, 17, 1000, 1400), { rect: given, cells: 17, sure: false });
 });
 
 test('the quick questions find their exact places, also when two blanks have the same name', () => {

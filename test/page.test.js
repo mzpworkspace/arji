@@ -15,9 +15,16 @@ after(() => server.close());
 const dom = new JSDOM(readFileSync(new URL('../public/index.html', import.meta.url), 'utf8'), { url: base, pretendToBeVisual: true });
 const { window } = dom;
 const drawn = [];
+/** What a photographed page looks like to the page's own measuring: white, with a ruled line at each of these heights. @type {number[]} */
+let ruled = [];
+const paper = (w, h) => {
+  const data = new Uint8ClampedArray(w * h * 4).fill(255);
+  for (const y of ruled) data.fill(40, y * w * 4, (y + 1) * w * 4);
+  return data;
+};
 const context = new Proxy({}, { get: (_, name) => {
   if (name === 'measureText') return (s) => ({ width: s.length * 6 });
-  if (name === 'getImageData') return (_x, _y, w, h) => ({ width: w, height: h, data: new Uint8ClampedArray(w * h * 4).fill(255) });
+  if (name === 'getImageData') return (_x, _y, w, h) => ({ width: w, height: h, data: paper(w, h) });
   if (name === 'createImageData') return (w, h) => ({ width: w, height: h, data: new Uint8ClampedArray(w * h * 4) });
   return (...args) => { if (name === 'fillText') drawn.push(args[0]); };
 }, set: () => true });
@@ -175,6 +182,32 @@ test('a form is filled by someone who only speaks: no language chosen, a page on
   assert.ok(drawn.includes('VAGHROL'));
   assert.equal(readings, 2, 'the page was turned and measured again');
   assert.equal(mic.open, 0, 'the microphone is closed');
+});
+
+test('when places miss the printed lines the page is measured again, and what was said lands in the new places', async () => {
+  const labels = ['Name', 'Village', 'District', 'Work', 'Father'];
+  const bottoms = [200, 300, 400, 500, 600];
+  ruled = bottoms.map((b) => Math.round(b * 1.4));
+  const asked = [];
+  script.reply = (body) => {
+    if (body.model.includes('tts')) return speaks('RIFF');
+    if (!body.stream) return says({ read_back: 'x', doubts: [] });
+    asked.push(body.model);
+    const slip = body.model === 'gemini-3.6-flash' ? 45 : 0;
+    return streams(rawForm(labels.map((label, i) => {
+      const b = bottoms[i] + (i > 2 ? slip : 0);
+      return rawField({ label, box_2d: [b - 25, 200, b, 800] });
+    })));
+  };
+  $('#home').click();
+  $('#samples button:last-child').click();
+  await until(() => !$('#cover').hidden, 'the page to cover');
+  $('#read').click();
+  await until(() => asked.includes('gemini-4-hydrogen') && $('#count')?.textContent === '1 / 5', 'the second measuring');
+  const tops = [...window.document.querySelectorAll('.spot')].map((spot) => Number.parseFloat(spot.style.top) + Number.parseFloat(spot.style.height));
+  assert.equal(tops.length, 5, 'the places of the first look are gone');
+  bottoms.forEach((b, i) => assert.ok(Math.abs(tops[i] - b / 10) < 0.4, `${labels[i]} ends at ${tops[i]}`));
+  ruled = [];
 });
 
 test('every language can be chosen, and every line of the page is then in it', async () => {

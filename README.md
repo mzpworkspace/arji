@@ -44,7 +44,7 @@ Phone                                             Server                        
 photo: find page, flatten, light  (page.js)
 cover numbers                  ── /api/read ────▶ read.js   ─┬─ picture ────────▶ gemini-3.5-flash-lite
 first question at once         ◀── JSON lines ───            │◀── JSON stream ─── names the blanks, writes questions
-                                                             └─ picture ────────▶ gemini-4-hydrogen
+                                                             └─ picture ────────▶ gemini-3.6-flash
 places light up, pen starts    ◀── JSON lines ─── checks each ◀── JSON stream ─── points exactly to every blank
 question is heard              ── /api/speak ───▶ speak.js   ── sentence ───────▶ gemini-3.8-live
 spoken answer                  ── /api/answer ──▶ answer.js  ── sound ──────────▶ gemini-3.5-flash-lite
@@ -57,10 +57,11 @@ locked numbers, drawing, PDF: on the phone only
   past folds and shadows, undoes the perspective and evens out the light. It is plain JavaScript and runs on the phone. When
   the edges are not clear the photo is used as it is, and the corners can be dragged by hand.
 - **Reading, twice at once.** In our tests the quick Lite model named every blank within seconds but pointed to the wrong places,
-  and the strong model pointed exactly but thought for a long time first. So both read the page. The first question comes from
+  and the stronger models pointed well but thought for a long time first. So both read the page. The first question comes from
   the quick look, and the conversation starts. When the exact places arrive, [`align.js`](public/lib/align.js) joins the two
   lists, and the pen writes down what was said in the meantime. Ruled lines and letter boxes are then measured in the picture
-  itself ([`draw.js`](public/lib/draw.js)).
+  itself ([`draw.js`](public/lib/draw.js)). When several places miss the printed lines, Gemini 4 Hydrogen, the slowest and the
+  most exact in our tests, measures the page again.
 - **Answering.** Gemini gets the sound itself, not a transcript, together with the blanks. It decides which ones the words
   answer, and whether the person was asking something or wants to skip.
 - **Checking.** When the questions are done, Gemini looks for what an office would send back: an age that does not go with a
@@ -72,8 +73,9 @@ locked numbers, drawing, PDF: on the phone only
 - **Sparing the quota.** A sample form is the same for everybody, so the network in front of the server may keep its reading and
   its questions for a day. A form of your own is never kept.
 - **Speaking.** Gemini's live model reads each sentence aloud. Its own transcript is compared with the sentence, because someone
-  who cannot read has to hear the right words. The speech models and the phone's voice stand in for it. The server signs every sentence it writes and reads out only signed ones, so the speech endpoint cannot be used
-  for anything else.
+  who cannot read has to hear the right words. The speech models and the phone's voice stand in for it. The
+  server signs every sentence it writes and reads out only signed ones, so the speech endpoint cannot be used for anything
+  else.
 - **Drawing.** The answers are drawn on the page and moved onto the nearest ruled line. The PDF is made on the phone.
 
 There is no framework and no build step. The server uses one package, the official `@google/genai` SDK.

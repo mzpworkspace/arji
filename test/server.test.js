@@ -21,7 +21,7 @@ test('a page is read: fields stream out cleaned, and the request is what the API
   assert.equal(events[2].field.private, true, 'an Aadhaar box is locked even when the model did not say so');
   const { url, body } = calls[0];
   assert.match(url, /\/v1beta\/interactions$/);
-  assert.equal(body.model, 'gemini-4-hydrogen');
+  assert.equal(body.model, 'gemini-3.6-flash');
   assert.equal(body.store, false);
   assert.match(body.system_instruction, /Gujarati/);
   assert.equal(body.input[1].type, 'image');
@@ -31,9 +31,9 @@ test('a page is read: fields stream out cleaned, and the request is what the API
 });
 
 test('a busy model is replaced by the next, and when all are busy the page is told so', async () => {
-  script.reply = (body) => (body.model === 'gemini-4-hydrogen' ? fails(429) : streams(rawForm([rawField()])));
+  script.reply = (body) => (body.model === 'gemini-3.6-flash' ? fails(429) : streams(rawForm([rawField()])));
   const events = await lines(await read(ask('/api/read', { lang: 'en', glance: false, image: picture })));
-  assert.equal(events.at(-1).model, 'gemini-3.8-flash');
+  assert.equal(events.at(-1).model, 'gemini-4-hydrogen');
   script.reply = () => fails(429);
   assert.deepEqual((await lines(await read(ask('/api/read', { lang: 'en', glance: false, image: picture })))).at(-1), { type: 'error', error: 'busy' });
 });
@@ -57,15 +57,15 @@ const until = async (check) => { while (!check()) await new Promise((go) => { se
 
 test('while a model says nothing, the next one is asked as well, and the silent one is then left alone', async (t) => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
-  script.reply = (body) => (body.model === 'gemini-4-hydrogen' ? new Promise(() => {}) : streams(rawForm([rawField()])));
+  script.reply = (body) => (body.model === 'gemini-3.6-flash' ? new Promise(() => {}) : streams(rawForm([rawField()])));
   const reading = read(ask('/api/read', { lang: 'en', glance: false, image: picture })).then(lines);
   await until(() => calls.length === 1);
   t.mock.timers.tick(32_000);
   const events = await reading;
   assert.deepEqual(events.map((e) => e.type), ['form', 'field', 'done']);
-  assert.equal(events.at(-1).model, 'gemini-3.8-flash');
+  assert.equal(events.at(-1).model, 'gemini-4-hydrogen');
   assert.ok(calls[0].signal.aborted, 'the silent request is stopped');
-  assert.equal((await lines(await read(ask('/api/read', { lang: 'en', glance: false, image: picture })))).at(-1).model, 'gemini-3.8-flash');
+  assert.equal((await lines(await read(ask('/api/read', { lang: 'en', glance: false, image: picture })))).at(-1).model, 'gemini-4-hydrogen');
   assert.equal(calls.length, 3, 'the silent model was not asked again');
 });
 
@@ -84,8 +84,8 @@ test('a slow model still wins when it answers before the one that was asked afte
 
 test('the test page can compare models, but only ones the app uses', async () => {
   script.reply = () => streams(rawForm([rawField()]));
-  await lines(await read(ask('/api/read', { lang: 'en', glance: false, image: picture, model: 'gemini-4-hydrogen' })));
-  assert.equal(calls[0].body.model, 'gemini-4-hydrogen');
+  await lines(await read(ask('/api/read', { lang: 'en', glance: false, image: picture, model: 'gemini-3.6-flash' })));
+  assert.equal(calls[0].body.model, 'gemini-3.6-flash');
   assert.equal((await read(ask('/api/read', { lang: 'en', glance: false, image: picture, model: 'something-else' }))).status, 400);
 });
 
@@ -93,7 +93,7 @@ test('when a stream breaks half way, the next model reads the rest and nothing i
   const row = (n) => [n * 100, 200, n * 100 + 30, 800];
   const form = rawForm([1, 2, 3].map((n) => rawField({ label: `Line ${n}`, box_2d: row(n) })));
   const other = rawForm([1, 2, 3].map((n) => rawField({ label: `Line ${n}`, box_2d: row(n).map((v) => v + 4) })));
-  script.reply = (body) => (body.model === 'gemini-4-hydrogen' ? streams(form, { cutAt: JSON.stringify(form).length - 250 }) : streams(other));
+  script.reply = (body) => (body.model === 'gemini-3.6-flash' ? streams(form, { cutAt: JSON.stringify(form).length - 250 }) : streams(other));
   const events = await lines(await read(ask('/api/read', { lang: 'en', glance: false, image: picture })));
   assert.deepEqual(events.filter((e) => e.type === 'field').map((e) => [e.field.id, e.field.label]), [['f0', 'Line 1'], ['f1', 'Line 2'], ['f2', 'Line 3']]);
   assert.equal(events.filter((e) => e.type === 'form').length, 1);

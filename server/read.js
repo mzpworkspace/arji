@@ -171,13 +171,16 @@ async function glance({ image, lang, signal, send }, shared) {
   return { count, carry, model };
 }
 
+/** When to stop looking for the exact places and use the rough ones: well before the host cuts the connection. */
+const PLACES_BY = 95_000;
+
 /** Both looks at once. @param {Page & { job: import('./gemini.js').Job, mayTurn: boolean }} page */
 async function readBoth(page) {
   const stop = new AbortController();
   const shared = { headSent: false };
   const quick = glance({ ...page, signal: AbortSignal.any([page.signal, stop.signal]) }, shared);
   try {
-    await readPage(page, shared, async (event) => {
+    await readPage({ ...page, signal: AbortSignal.any([page.signal, AbortSignal.timeout(PLACES_BY)]) }, shared, async (event) => {
       // The page is about to be turned and sent again. The questions stay, so let them all arrive.
       if (event.type === 'turn') await quick;
       page.send(event);

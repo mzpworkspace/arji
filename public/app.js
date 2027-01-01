@@ -334,6 +334,7 @@ async function readForm() {
   const read = async (page, index) => {
     for (let turns = 0; ; turns++) {
       page.exact = [];
+      let again = false;
       const turn = await readPage(page, turns, here, (event) => {
         if (event.type === 'form') {
           form.title ||= event.title;
@@ -350,9 +351,11 @@ async function readForm() {
           pen.then(() => { if (here()) keepAsking(); });
         } else if (event.type === 'done') {
           form.carry.push(...event.carry);
-          settle(page, event.rough);
+          if (!event.rough && turns < 3 && missesTheLines(page.exact)) again = true;
+          else settle(page, event.rough);
         }
       });
+      if (here() && again) await pointAgain(page, index, here);
       if (!here() || !turn) return;
       page.original = turned(page.original, turn);
       page.cover = turned(page.cover, turn);
@@ -373,6 +376,37 @@ async function readForm() {
   if (problem) explain(problem);
   if (problem && !form.fields.some(isOpen)) showCoverAgain();
   else keepAsking();
+}
+
+/** True when several places, though not all, are nowhere near a printed line: then the reader slipped on part of the page. */
+function missesTheLines(exact) {
+  const measured = exact.filter((f) => f.sure !== undefined);
+  const missed = measured.filter((f) => !f.sure).length;
+  return missed >= 2 && missed >= measured.length * 0.12 && missed <= measured.length * 0.7;
+}
+
+/** Has the most exact model look for the places once more, and keeps whichever look fits the printed lines better. */
+async function pointAgain(page, index, here) {
+  const first = page.exact;
+  const missed = (places) => places.filter((f) => f.sure === false).length;
+  page.exact = [];
+  let whole = false;
+  try {
+    await postStream('/api/read', { lang, image: await jpegOf(page.cover), glance: false, model: 'gemini-4-hydrogen' }, (event) => {
+      if (!here()) return;
+      if (event.type === 'field') page.exact.push(place({ ...event.field, signatures: event.signatures, page, id: `p${index}x${event.field.id}` }, page));
+      else if (event.type === 'done') whole = true;
+    });
+  } catch { /* The first look stays. */ }
+  if (!here()) return;
+  const second = page.exact;
+  const better = whole && missed(second) < missed(first);
+  page.exact = better ? second : first;
+  const dropped = new Set(better ? first : second);
+  for (const field of dropped) field.spot.remove();
+  // Without the quick look the first places are the questions themselves. They become drafts again, to be joined with the new places.
+  if (better) for (const field of form.fields) if (dropped.has(field)) Object.assign(field, { rect: null, spot: null });
+  settle(page, false);
 }
 
 /** Makes the page on the desk: the picture that the ink is drawn on, and the marks above it. */
@@ -443,8 +477,8 @@ const showFound = (n) => { const count = $('found'); if (count) count.textConten
 function place(field, page) {
   const { width: W, height: H } = page.canvas;
   let rect = toPixels(field.box, W, H);
-  if (field.cells) ({ rect, cells: field.cells } = snapCells(page.grey, rect, field.cells, W, H));
-  else if (field.kind !== 'choice') rect = snapToLine(page.grey, rect, H);
+  if (field.cells) ({ rect, cells: field.cells, sure: field.sure } = snapCells(page.grey, rect, field.cells, W, H));
+  else if (['text', 'number', 'date'].includes(field.kind)) { rect = snapToLine(page.grey, rect, H); field.sure = rect.sure; }
   field.rect = rect;
   field.options = field.options.map((o) => ({ label: o.label, rect: toPixels(o.box, W, H) }));
   field.spot = el('button', { className: 'spot', ariaLabel: field.label, onclick: () => {
@@ -588,6 +622,7 @@ async function replay() {
   zoom(1);
   watching(true);
   $('pages').scrollTo({ top: 0, behavior: 'smooth' });
+  $('fill').scrollIntoView?.({ behavior: 'smooth' });
   repaint(ids);
   await new Promise((go) => { setTimeout(go, 450); });
   await inkIn(ids, { longest: Math.max(140, 5500 / Math.max(1, ids.length)) });

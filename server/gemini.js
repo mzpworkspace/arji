@@ -24,10 +24,11 @@ export const JOBS = {
   glance: { patience: 5_000, choices: [
     { model: 'gemini-3.5-flash-lite', thinking: 'minimal', seconds: 30 }, { model: 'gemini-3.1-flash-lite', thinking: 'minimal', seconds: 30 },
   ] },
-  // Hydrogen is the slowest and has never misplaced a blank in our tests. Gemini 3.6 Flash is quicker, and once misplaced 8 of 21.
-  read: { patience: 32_000, choices: [
-    { model: 'gemini-4-hydrogen', thinking: 'low', seconds: 80 }, { model: 'gemini-3.8-flash', thinking: 'low', seconds: 60 },
-    { model: 'gemini-3.6-flash', thinking: 'low', seconds: 50 }, { model: 'gemini-helium', thinking: 'low', seconds: 50 },
+  // Gemini 3.6 Flash points within 11 to 25 seconds, and misplaced blanks on one form of six. Hydrogen has never misplaced one in
+  // our tests and can take over a minute. So Flash goes first, and the page asks Hydrogen when the places miss the printed lines.
+  read: { patience: 20_000, choices: [
+    { model: 'gemini-3.6-flash', thinking: 'low', seconds: 60 }, { model: 'gemini-4-hydrogen', thinking: 'low', seconds: 70 },
+    { model: 'gemini-3.8-flash', thinking: 'low', seconds: 50 }, { model: 'gemini-helium', thinking: 'low', seconds: 50 },
   ] },
   answer: { patience: 4_000, choices: [
     { model: 'gemini-3.5-flash-lite', thinking: 'low', seconds: 15 }, { model: 'gemini-3.1-flash-lite', thinking: 'low', seconds: 15 },

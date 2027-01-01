@@ -34,8 +34,9 @@ export function layoutText(measure, value, w, h, pageH) {
 
 /**
  * Moves the bottom of a box up or down onto a ruled line when there is one close by, so that words sit on the line.
+ * `sure` says whether a line was found.
  * A line is darker than the paper just above and just below it, along most of its length.
- * @param {Grey} grey @param {Rect} r @param {number} pageH @returns {Rect}
+ * @param {Grey} grey @param {Rect} r @param {number} pageH @returns {Rect & { sure: boolean }}
  */
 export function snapToLine(grey, r, pageH) {
   const reach = Math.round(pageH * 0.013), apart = Math.max(3, Math.round(pageH * 0.0025));
@@ -57,13 +58,13 @@ export function snapToLine(grey, r, pageH) {
   const line = best ?? bottom;
   // The place to write is often marked as thin as the line itself. Words need room above it.
   const top = Math.max(0, Math.min(r.y, line - 1 - pageH * 0.0215));
-  return { ...r, y: top, h: line - 1 - top };
+  return { ...r, y: top, h: line - 1 - top, sure: best !== null };
 }
 
 /**
  * Finds the upright lines of a row of letter boxes, and with them how many boxes there are and where the row begins and ends.
  * Gives back what it was given when the lines are not clear.
- * @param {Grey} grey @param {Rect} r @param {number} cells @param {number} pageW @param {number} pageH @returns {{ rect: Rect, cells: number }}
+ * @param {Grey} grey @param {Rect} r @param {number} cells @param {number} pageW @param {number} pageH @returns {{ rect: Rect, cells: number, sure: boolean }}
  */
 export function snapCells(grey, r, cells, pageW, pageH) {
   const pitch = r.w / cells;
@@ -94,7 +95,7 @@ export function snapCells(grey, r, cells, pageW, pageH) {
       }
     }
   }
-  return best ? { rect: { ...r, x: best.x, w: best.w }, cells: best.n } : { rect: r, cells };
+  return best ? { rect: { ...r, x: best.x, w: best.w }, cells: best.n, sure: true } : { rect: r, cells, sure: false };
 }
 
 /** The options ticked in a value such as "Passbook; ATM card". @param {string} value */
