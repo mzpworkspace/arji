@@ -1,0 +1,30 @@
+{
+  "name": "arji",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Photograph a paper form, answer in your own language, and get the same form back filled in.",
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node --watch server.js",
+    "test": "node --test test/*.test.js",
+    "typecheck": "tsc -p jsconfig.json"
+  },
+  "dependencies": {
+    "@google/genai": "^3.12.0"
+  },
+  "devDependencies": {
+    "@fontsource-variable/anek-devanagari": "^6.0.0",
+    "@fontsource-variable/anek-gujarati": "^6.0.0",
+    "@fontsource-variable/anek-latin": "^6.0.2",
+    "@fontsource/courier-prime": "^6.0.1",
+    "@types/node": "^26.6.12",
+    "jsdom": "^31.3.0",
+    "pdfjs-dist": "^6.5.438",
+    "typescript": "^7.1.2"
+  }
+}

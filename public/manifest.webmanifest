@@ -1,0 +1,9 @@
+{
+  "name": "Arji", "short_name": "Arji", "description": "Show the form, say the answers, and Arji writes them in.",
+  "start_url": "/", "display": "standalone", "background_color": "#dfe7d8", "theme_color": "#dfe7d8",
+  "icons": [
+    { "src": "/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml" }
+  ]
+}

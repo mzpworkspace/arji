@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Arji: say it, and the form is filled</title>
+<meta name="description" content="Photograph any paper form, answer in your own language, and get the same form back filled in.">
+<meta name="theme-color" content="#dfe7d8">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/icon-192.png">
+<link rel="preload" href="/fonts/anek-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/style.css">
+<script type="module" src="/app.js"></script>
+</head>
+<body data-screen="start">
+<header class="top">
+  <button class="name" id="home" aria-label="Arji"><span lang="en">Arji</span><span lang="hi">अर्ज़ी</span><span lang="gu">અરજી</span></button>
+  <button class="quiet" id="voice" aria-pressed="true"></button>
+</header>
+
+<main>
+  <section class="start" id="start">
+    <h1 data-t="tagline"></h1>
+    <p class="label" id="language-label" data-t="language"></p>
+    <div class="languages" id="languages" role="radiogroup" aria-labelledby="language-label"></div>
+    <div class="actions">
+      <button class="primary" id="camera"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.6"/></svg><span data-t="camera"></span></button>
+      <button class="secondary" id="file" data-t="file"></button>
+    </div>
+    <p class="label" data-t="samples"></p>
+    <div class="samples" id="samples"></div>
+    <aside class="leaves"><h2 data-t="leaves_title"></h2><p data-t="leaves"></p></aside>
+  </section>
+
+  <section class="cover" id="cover" hidden>
+    <div class="sheets" id="cover-pages"></div>
+    <div class="desk">
+      <h2 data-t="cover_title"></h2>
+      <p data-t="cover"></p>
+      <button class="primary" id="read" data-t="read"></button>
+      <div class="row">
+        <button class="secondary" id="undo" data-t="undo" disabled></button>
+        <button class="secondary" id="add-page" data-t="add_page"></button>
+      </div>
+    </div>
+  </section>
+
+  <section class="fill" id="fill" hidden>
+    <div class="sheets" id="pages" tabindex="0"></div>
+    <div class="desk" id="desk"></div>
+  </section>
+</main>
+
+<p class="notice" id="notice" role="alert" hidden></p>
+<p class="sr" id="live" aria-live="polite"></p>
+<input type="file" id="camera-input" accept="image/*" capture="environment" hidden>
+<input type="file" id="file-input" accept="image/*,application/pdf" multiple hidden>
+<noscript>Arji needs JavaScript.</noscript>
+</body>
+</html>

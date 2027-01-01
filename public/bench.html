@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Arji: test it yourself</title><meta name="robots" content="noindex">
+<link rel="icon" href="/icon.svg" type="image/svg+xml"><link rel="stylesheet" href="/style.css">
+<style>
+  .bench { max-width: 60rem; margin: 0 auto; padding: 1.2rem 1.1rem 3rem; display: grid; gap: 1rem; }
+  .bench h1 { font-size: 2.2rem; line-height: 1.15; } .bench table { border-collapse: collapse; width: 100%; background: var(--paper); }
+  .bench td, .bench th { text-align: start; padding: .5rem .7rem; border-bottom: 1px solid var(--line); vertical-align: top; }
+  .bench .wide { overflow-x: auto; } .ok { color: #1f5c38; font-weight: 650; } .bad { color: var(--wax); font-weight: 650; }
+</style>
+<script type="module" src="/bench.js"></script>
+</head>
+<body>
+<header class="top"><a class="name" href="/">Arji</a></header>
+<main class="bench">
+  <h1>Test it yourself</h1>
+  <p>These run now, against the same live Gemini calls the app makes. The sample forms were drawn by a program, so the exact place of every blank is known and the reading can be measured.</p>
+  <div class="row"><button class="primary" id="forms">Read the 3 forms</button><button class="primary" id="answers">Run the 20 answers</button></div>
+  <h2>Reading a form</h2>
+  <div class="wide"><table><thead><tr><th>Form</th><th>Blanks found</th><th>Right kind</th><th>Written in the right place</th><th>Secret numbers locked</th><th>Made-up blanks</th><th>Seconds</th></tr></thead><tbody id="form-rows"></tbody></table></div>
+  <h2>Understanding an answer</h2>
+  <p id="score"></p>
+  <div class="wide"><table><thead><tr><th>Case</th><th>Said</th><th>Written</th><th>Result</th></tr></thead><tbody id="answer-rows"></tbody></table></div>
+</main>
+</body>
+</html>

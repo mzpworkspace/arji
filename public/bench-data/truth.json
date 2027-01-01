@@ -1,0 +1,987 @@
+[
+ {
+  "form": "bank",
+  "fields": [
+   {
+    "label": "Paste recent photograph",
+    "kind": "photo",
+    "box": [
+     135,
+     776,
+     263,
+     929
+    ],
+    "private": false,
+    "cells": 0,
+    "options": []
+   },
+   {
+    "label": "Full name",
+    "kind": "text",
+    "box": [
+     152,
+     286,
+     175,
+     766
+    ],
+    "private": false,
+    "cells": 18,
+    "options": []
+   },
+   {
+    "label": "Father's / husband's name",
+    "kind": "text",
+    "box": [
+     190,
+     300,
+     214,
+     748
+    ],
+    "private": false,
+    "cells": 0,
+    "options": []
+   },
+   {
+    "label": "Date of birth",
+    "kind": "date",
+    "box": [
+     229,
+     286,
+     253,
+     530
+    ],
+    "private": false,
+    "cells": 8,
+    "options": []
+   },
+   {
+    "label": "Gender",
+    "kind": "choice",
+    "box": [
+     271,
+     286,
+     289,
+     714
+    ],
+    "private": false,
+    "cells": 0,
+    "options": [
+     {
+      "label": "Male",
+      "box": [
+       273,
+       286,
+       287,
+       305
+      ]
+     },
+     {
+      "label": "Female",
+      "box": [
+       273,
+       429,
+       287,
+       448
+      ]
+     },
+     {
+      "label": "Other",
+      "box": [
+       273,
+       571,
+       287,
+       590
+      ]
+     }
+    ]
+   },
+   {
+    "label": "Marital status",
+    "kind": "choice",
+    "box": [
+     308,
+     286,
+     326,
+     714
+    ],
+    "private": false,
+    "cells": 0,
+    "options": [
+     {
+      "label": "Married",
+      "box": [
+       310,
+       286,
+       324,
+       305
+      ]
+     },
+     {
+      "label": "Unmarried",
+      "box": [
+       310,
+       429,
+       324,
+       448
+      ]
+     },
+     {
+      "label": "Widowed",
+      "box": [
+       310,
+       571,
+       324,
+       590
+      ]
+     }
+    ]
+   },
+   {
+    "label": "Occupation",
+    "kind": "text",
+    "box": [
+     342,
+     286,
+     365,
+     929
+    ],
+    "private": false,
+    "cells": 0,
+    "options": []
+   },
+   {
+    "label": "Residential address",
+    "kind": "text",
+    "box": [
+     379,
+     286,
+     402,
+     929
+    ],
+    "private": false,
+    "cells": 0,
+    "options": []
+   },
+   {
+    "label": "Village / town",
+    "kind": "text",
+    "box": [
+     416,
+     286,
+     439,
+     490
+    ],
+    "private": false,
+    "cells": 0,
+    "options": []
+   },
+   {
+    "label": "District",
+    "kind": "text",
+    "box": [
+     416,
+     619,
+     439,
+     929
+    ],
+    "private": false,
+    "cells": 0,
+    "options": []
+   },
+   {
+    "label": "PIN code",
+    "kind": "number",
+    "box": [
+     455,
+     286,
+     478,
+     469
+    ],
+    "private": false,
+    "cells": 6,
+    "options": []
+   },
+   {
+    "label": "Mobile number",
+    "kind": "number",
+    "box": [
+     495,
+     286,
+     519,
+     590
+    ],
+    "private": false,
+    "cells": 10,
+    "options": []
+   },
+   {
+    "label": "Aadhaar number",
+    "kind": "number",
+    "box": [
+     535,
+     286,
+     559,
+     651
+    ],
+    "private": true,
+    "cells": 12,
+    "options": []
+   },
+   {
+    "label": "PAN",
+    "kind": "text",
+    "box": [
+     576,
+     286,
+     599,
+     590
+    ],
+    "private": true,
+    "cells": 10,
+    "options": []
+   },
+   {
+    "label": "Name of nominee",
+    "kind": "text",
+    "box": [
+     652,
+     286,
+     675,
+     929
+    ],
+    "private": false,
+    "cells": 0,
+    "options": []
+   },
+   {
+    "label": "Relationship",
+    "kind": "text",
+    "box": [
+     689,
+     286,
+     712,
+     490
+    ],
+    "private": false,
+    "cells": 0,
+    "options": []
+   },
+   {
+    "label": "Age",
+    "kind": "number",
+    "box": [
+     689,
+     619,
+     712,
+     929
+    ],
+    "private": false,
+    "cells": 0,
+    "options": []
+   },
+   {
+    "label": "Services needed",
+    "kind": "choice",
+    "box": [
+     729,
+     286,
+     747,
+     771
+    ],
+    "private": false,
+    "cells": 0,
+    "options": [
+     {
+      "label": "Passbook",
+      "box": [
+       731,
+       286,
+       745,
+       305
+      ]
+     },
+     {
+      "label": "ATM card",
+      "box": [
+       731,
+       448,
+       745,
+       467
+      ]
+     },
+     {
+      "label": "SMS alerts",
+      "box": [
+       731,
+       610,
+       745,
+       629
+      ]
+     }
+    ]
+   },
+   {
+    "label": "I declare that the information given above is true",
+    "kind": "declaration",
+    "box": [
+     768,
+     71,
+     798,
+     929
+    ],
+    "private": false,
+    "cells": 0,
+    "options": []
+   },
+   {
+    "label": "Signature or thumb impression of applicant",
+    "kind": "signature",
+    "box": [
+     872,
+     71,
+     953,
+     452
+    ],
+    "private": false,
+    "cells": 0,
+    "options": []
+   },
+   {
+    "label": "For bank use only: account number and officer",
+    "kind": "office",
+    "box": [
+     872,
+     548,
+     953,
+     929
+    ],
+    "private": false,
+    "cells": 0,
+    "options": []
+   }
+  ]
+ },
+ {
+  "form": "pension",
+  "fields": [
+   {
+    "label": "फोटो चिपकाएँ",
+    "kind": "photo",
+    "box": [
+     135,
+     776,
+     263,
+     929
+    ],
+    "private": false,
+    "cells": 0,
+    "options": []
+   },
+   {
+    "label": "आवेदक का नाम",
+    "kind": "text",
+    "box": [
+     150,
+     286,
+     173,
+     748
+    ],
+    "private": false,
+    "cells": 0,
+    "options": []
+   },
+   {
+    "label": "पिता / पति का नाम",
+    "kind": "text",
+    "box": [
+     187,
+     286,
+     210,
+     748
+    ],
+    "private": false,
+    "cells": 0,
+    "options": []
+   },
+   {
+    "label": "जन्म तिथि",
+    "kind": "date",
+    "box": [
+     224,
+     286,
+     247,
+     748
+    ],
+    "private": false,
+    "cells": 0,
+    "options": []
+   },
+   {
+    "label": "लिंग",
+    "kind": "choice",
+    "box": [
+     264,
+     286,
+     282,
+     714
+    ],
+    "private": false,
+    "cells": 0,
+    "options": [
+     {
+      "label": "पुरुष",
+      "box": [
+       267,
+       286,
+       280,
+       305
+      ]
+     },
+     {
+      "label": "महिला",
+      "box": [
+       267,
+       429,
+       280,
+       448
+      ]
+     },
+     {
+      "label": "अन्य",
+      "box": [
+       267,
+       571,
+       280,
+       590
+      ]
+     }
+    ]
+   },
+   {
+    "label": "गाँव",
+    "kind": "text",
+    "box": [
+     298,
+     286,
+     322,
+     490
+    ],
+    "private": false,
+    "cells": 0,
+    "options": []
+   },
+   {
+    "label": "तहसील",
+    "kind": "text",
+    "box": [
+     298,
+     619,
+     322,
+     929
+    ],
+    "private": false,
+    "cells": 0,
+    "options": []
+   },
+   {
+    "label": "ज़िला",
+    "kind": "text",
+    "box": [
+     335,
+     286,
+     359,
+     490
+    ],
+    "private": false,
+    "cells": 0,
+    "options": []
+   },
+   {
+    "label": "राज्य",
+    "kind": "text",
+    "box": [
+     335,
+     619,
+     359,
+     929
+    ],
+    "private": false,
+    "cells": 0,
+    "options": []
+   },
+   {
+    "label": "मोबाइल नंबर",
+    "kind": "number",
+    "box": [
+     372,
+     286,
+     396,
+     929
+    ],
+    "private": false,
+    "cells": 0,
+    "options": []
+   },
+   {
+    "label": "परिवार की सालाना आय (रुपये)",
+    "kind": "number",
+    "box": [
+     409,
+     367,
+     433,
+     929
+    ],
+    "private": false,
+    "cells": 0,
+    "options": []
+   },
+   {
+    "label": "क्या आप बी.पी.एल. सूची में हैं?",
+    "kind": "choice",
+    "box": [
+     449,
+     367,
+     468,
+     652
+    ],
+    "private": false,
+    "cells": 0,
+    "options": [
+     {
+      "label": "हाँ",
+      "box": [
+       452,
+       367,
+       465,
+       386
+      ]
+     },
+     {
+      "label": "नहीं",
+      "box": [
+       452,
+       510,
+       465,
+       529
+      ]
+     }
+    ]
+   },
+   {
+    "label": "क्या कोई और पेंशन मिलती है?",
+    "kind": "choice",
+    "box": [
+     487,
+     367,
+     505,
+     652
+    ],
+    "private": false,
+    "cells": 0,
+    "options": [
+     {
+      "label": "हाँ",
+      "box": [
+       489,
+       367,
+       502,
+       386
+      ]
+     },
+     {
+      "label": "नहीं",
+      "box": [
+       489,
+       510,
+       502,
+       529
+      ]
+     }
+    ]
+   },
+   {
+    "label": "बैंक का नाम",
+    "kind": "text",
+    "box": [
+     557,
+     286,
+     581,
+     929
+    ],
+    "private": false,
+    "cells": 0,
+    "options": []
+   },
+   {
+    "label": "शाखा",
+    "kind": "text",
+    "box": [
+     594,
+     286,
+     618,
+     929
+    ],
+    "private": false,
+    "cells": 0,
+    "options": []
+   },
+   {
+    "label": "खाता संख्या",
+    "kind": "number",
+    "box": [
+     631,
+     286,
+     655,
+     929
+    ],
+    "private": true,
+    "cells": 0,
+    "options": []
+   },
+   {
+    "label": "आधार संख्या",
+    "kind": "number",
+    "box": [
+     668,
+     286,
+     692,
+     929
+    ],
+    "private": true,
+    "cells": 0,
+    "options": []
+   },
+   {
+    "label": "मैं घोषणा करता/करती हूँ कि ऊपर दी गई जानकारी सही है",
+    "kind": "declaration",
+    "box": [
+     710,
+     71,
+     744,
+     929
+    ],
+    "private": false,
+    "cells": 0,
+    "options": []
+   },
+   {
+    "label": "आवेदक के हस्ताक्षर / अंगूठे का निशान",
+    "kind": "signature",
+    "box": [
+     848,
+     548,
+     936,
+     929
+    ],
+    "private": false,
+    "cells": 0,
+    "options": []
+   }
+  ]
+ },
+ {
+  "form": "clinic",
+  "fields": [
+   {
+    "label": "Patient name",
+    "kind": "text",
+    "box": [
+     150,
+     286,
+     173,
+     929
+    ],
+    "private": false,
+    "cells": 0,
+    "options": []
+   },
+   {
+    "label": "Date of birth",
+    "kind": "date",
+    "box": [
+     187,
+     286,
+     210,
+     490
+    ],
+    "private": false,
+    "cells": 0,
+    "options": []
+   },
+   {
+    "label": "Age",
+    "kind": "number",
+    "box": [
+     187,
+     619,
+     210,
+     929
+    ],
+    "private": false,
+    "cells": 0,
+    "options": []
+   },
+   {
+    "label": "Sex",
+    "kind": "choice",
+    "box": [
+     227,
+     286,
+     245,
+     714
+    ],
+    "private": false,
+    "cells": 0,
+    "options": [
+     {
+      "label": "Male",
+      "box": [
+       230,
+       286,
+       243,
+       305
+      ]
+     },
+     {
+      "label": "Female",
+      "box": [
+       230,
+       429,
+       243,
+       448
+      ]
+     },
+     {
+      "label": "Other",
+      "box": [
+       230,
+       571,
+       243,
+       590
+      ]
+     }
+    ]
+   },
+   {
+    "label": "Address",
+    "kind": "text",
+    "box": [
+     261,
+     286,
+     285,
+     929
+    ],
+    "private": false,
+    "cells": 0,
+    "options": []
+   },
+   {
+    "label": "City",
+    "kind": "text",
+    "box": [
+     298,
+     286,
+     322,
+     490
+    ],
+    "private": false,
+    "cells": 0,
+    "options": []
+   },
+   {
+    "label": "Postcode",
+    "kind": "number",
+    "box": [
+     298,
+     629,
+     322,
+     929
+    ],
+    "private": false,
+    "cells": 0,
+    "options": []
+   },
+   {
+    "label": "Phone",
+    "kind": "number",
+    "box": [
+     335,
+     286,
+     359,
+     929
+    ],
+    "private": false,
+    "cells": 0,
+    "options": []
+   },
+   {
+    "label": "Language you speak",
+    "kind": "text",
+    "box": [
+     372,
+     286,
+     396,
+     929
+    ],
+    "private": false,
+    "cells": 0,
+    "options": []
+   },
+   {
+    "label": "Name",
+    "kind": "text",
+    "box": [
+     446,
+     286,
+     470,
+     929
+    ],
+    "private": false,
+    "cells": 0,
+    "options": []
+   },
+   {
+    "label": "Relation to patient",
+    "kind": "text",
+    "box": [
+     483,
+     286,
+     507,
+     490
+    ],
+    "private": false,
+    "cells": 0,
+    "options": []
+   },
+   {
+    "label": "Phone",
+    "kind": "number",
+    "box": [
+     483,
+     619,
+     507,
+     929
+    ],
+    "private": false,
+    "cells": 0,
+    "options": []
+   },
+   {
+    "label": "First visit here?",
+    "kind": "choice",
+    "box": [
+     561,
+     286,
+     579,
+     571
+    ],
+    "private": false,
+    "cells": 0,
+    "options": [
+     {
+      "label": "Yes",
+      "box": [
+       563,
+       286,
+       576,
+       305
+      ]
+     },
+     {
+      "label": "No",
+      "box": [
+       563,
+       429,
+       576,
+       448
+      ]
+     }
+    ]
+   },
+   {
+    "label": "Do you need an interpreter?",
+    "kind": "choice",
+    "box": [
+     598,
+     319,
+     616,
+     605
+    ],
+    "private": false,
+    "cells": 0,
+    "options": [
+     {
+      "label": "Yes",
+      "box": [
+       600,
+       319,
+       613,
+       338
+      ]
+     },
+     {
+      "label": "No",
+      "box": [
+       600,
+       462,
+       613,
+       481
+      ]
+     }
+    ]
+   },
+   {
+    "label": "Reason for visit",
+    "kind": "text",
+    "box": [
+     631,
+     286,
+     655,
+     929
+    ],
+    "private": false,
+    "cells": 0,
+    "options": []
+   },
+   {
+    "label": "National ID number",
+    "kind": "number",
+    "box": [
+     668,
+     286,
+     692,
+     929
+    ],
+    "private": true,
+    "cells": 0,
+    "options": []
+   },
+   {
+    "label": "Signature",
+    "kind": "signature",
+    "box": [
+     808,
+     71,
+     882,
+     452
+    ],
+    "private": false,
+    "cells": 0,
+    "options": []
+   },
+   {
+    "label": "Reception use only",
+    "kind": "office",
+    "box": [
+     808,
+     548,
+     882,
+     929
+    ],
+    "private": false,
+    "cells": 0,
+    "options": []
+   }
+  ]
+ }
+]
