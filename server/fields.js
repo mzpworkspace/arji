@@ -35,6 +35,13 @@ export function cleanBox(value) {
   return y1 - y0 >= 3 && x1 - x0 >= 3 ? [y0, x0, y1, x1] : null;
 }
 
+/** True when two boxes are the same place on the page, found twice. @param {Box} a @param {Box} b */
+export function sameBlank(a, b) {
+  const h = Math.min(a[2], b[2]) - Math.max(a[0], b[0]), w = Math.min(a[3], b[3]) - Math.max(a[1], b[1]);
+  const size = (/** @type {Box} */ c) => (c[2] - c[0]) * (c[3] - c[1]);
+  return h > 0 && w > 0 && (h * w) / Math.min(size(a), size(b)) > 0.5;
+}
+
 /** @param {unknown} v @param {number} max */
 export const str = (v, max) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
 
@@ -62,6 +69,9 @@ export function cleanField(raw, index) {
   };
 }
 
+/** Numbers that are only right when every box has a digit. An amount of money may leave boxes empty, these may not. */
+const WHOLE_NUMBER = /mobile|phone|pin\s*code|postal|post\s*code|\bzip\b|मोबाइल|फ़?ोन|दूरभाष|पिन|મોબાઇલ|મોબાઈલ|ફોન|પિન/iu;
+
 /** @param {number} day @param {number} month @param {number} year */
 const realDate = (day, month, year) => {
   const d = new Date(Date.UTC(year, month - 1, day));
@@ -70,7 +80,7 @@ const realDate = (day, month, year) => {
 
 /**
  * Checks a value against its field. Returns the value to write, or null when it does not fit.
- * @param {{ kind: string, cells: number, options: string[] }} field @param {unknown} raw
+ * @param {{ label?: string, kind: string, cells: number, options: string[] }} field @param {unknown} raw
  * @returns {string | null}
  */
 export function fitValue(field, raw) {
@@ -85,6 +95,7 @@ export function fitValue(field, raw) {
   if (field.kind === 'number') {
     if (!/\d/.test(value)) return null;
     if (field.cells) value = value.replace(/[\s-]/g, '');
+    if (field.cells && WHOLE_NUMBER.test(field.label ?? '') && value.length !== field.cells) return null;
   }
   return field.cells && [...value].length > field.cells ? null : value;
 }

@@ -1,5 +1,5 @@
 import { BY_HAND, fitValue, isPrivateLabel, KINDS, str } from './fields.js';
-import { AppError, gemini, jsonFormat, MODELS, withFallback } from './gemini.js';
+import { AppError, askJson } from './gemini.js';
 import { errorResponse, json, language, LANGUAGES, limit, media, readJson, sign } from './http.js';
 
 const INTENTS = ['answer', 'question', 'skip', 'unclear'];
@@ -24,7 +24,7 @@ const instructions = (lang, today) => `You are Arji, a patient letter-writer hel
 You get the form's fields as JSON, the field you just asked about, and what the person said, as sound or text.
 
 writes: every field their words answer, not only the one you asked about. "I'm Ramesh Patel from Patan, born 5 May 1980" answers a name, a town and a date of birth. Also use it when they correct an earlier answer.
-- Write a value in the language and script the form is printed in, following the field's format. Names and places are transliterated, never translated.
+- Write a value in the language and script the form is printed in, following the field's format. Names and places are transliterated, never translated. Every other word is translated: a job said as "किसान" is FARMER on an English form, and so with family relations.
 - Dates are DD/MM/YYYY. If they give only an age and the form wants a date of birth, do not invent one.
 - For a choice, the value is exactly one of its options.
 - If an answer follows from what they said ("same as above", "my husband's name is Ravi" for a spouse field), write it. Never guess what they did not say, and never fill a field just because it is empty.
@@ -72,20 +72,10 @@ export async function answer(request) {
       : { type: /** @type {const} */ ('audio'), ...media(body.audio, /^audio\/(webm|ogg|m4a|aac|mpeg|wav)$/) };
     const today = new Date().toISOString().slice(0, 10);
 
-    const result = await withFallback(MODELS.answer, async ({ model, thinking, seconds }) => {
-      const interaction = await gemini().interactions.create({
-        model,
-        store: false,
-        system_instruction: instructions(LANGUAGES[lang], today),
-        input: [
-          { type: 'text', text: `Fields:\n${JSON.stringify(fields)}\n\nYou just asked about: ${current.id} (${current.label})` },
-          said,
-        ],
-        response_format: jsonFormat(SCHEMA),
-        generation_config: { thinking_level: thinking },
-      }, { timeout_ms: seconds * 1000, retries: { strategy: 'none' } });
-      return { ...JSON.parse(interaction.output_text ?? ''), model };
-    });
+    const result = await askJson(instructions(LANGUAGES[lang], today), SCHEMA, [
+      { type: 'text', text: `Fields:\n${JSON.stringify(fields)}\n\nYou just asked about: ${current.id} (${current.label})` },
+      said,
+    ]);
 
     const writes = [];
     const rejected = [];

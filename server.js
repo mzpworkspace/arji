@@ -5,14 +5,16 @@ import { createServer } from 'node:http';
 import { extname, join, normalize, sep } from 'node:path';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
-import { answer } from './server/answer.js';
-import { read } from './server/read.js';
-import { speak } from './server/speak.js';
+import * as answer from './api/answer.js';
+import * as hello from './api/hello.js';
+import * as read from './api/read.js';
+import * as review from './api/review.js';
+import * as speak from './api/speak.js';
 
 const PUBLIC = join(import.meta.dirname, 'public');
 
-/** @type {Record<string, (request: Request) => Promise<Response>>} */
-const API = { '/api/read': read, '/api/answer': answer, '/api/speak': speak };
+/** The same files that Vercel runs: each exports one function for each method it takes. @type {Record<string, Record<string, (request: Request) => Promise<Response>>>} */
+const API = { '/api/answer': answer, '/api/hello': hello, '/api/read': read, '/api/review': review, '/api/speak': speak };
 
 /** @type {Record<string, string>} */
 const TYPES = {
@@ -38,16 +40,16 @@ async function findFile(pathname) {
 export const server = createServer(async (req, res) => {
   try {
     for (const { key: name, value } of SECURITY) res.setHeader(name, value);
-    const { pathname } = new URL(req.url ?? '/', 'http://local');
-    const handler = API[pathname];
-    if (handler) {
-      if (req.method !== 'POST') return void res.writeHead(405, { allow: 'POST' }).end();
+    const { pathname, search } = new URL(req.url ?? '/', 'http://local');
+    if (Object.hasOwn(API, pathname)) {
+      const method = req.method ?? '';
+      if (!Object.hasOwn(API[pathname], method)) return void res.writeHead(405, { allow: Object.keys(API[pathname]).join(', ') }).end();
       const headers = new Headers();
       for (const [name, value] of Object.entries(req.headers)) if (value !== undefined) headers.set(name, String(value));
-      const body = /** @type {ReadableStream} */ (Readable.toWeb(req));
+      const body = method === 'POST' ? /** @type {ReadableStream} */ (Readable.toWeb(req)) : undefined;
       // Node needs `duplex` for a streamed body; the DOM's types do not know it yet.
-      const init = /** @type {RequestInit} */ ({ method: 'POST', headers, body, duplex: 'half' });
-      const response = await handler(new Request(`http://local${pathname}`, init));
+      const init = /** @type {RequestInit} */ ({ method, headers, body, duplex: 'half' });
+      const response = await API[pathname][method](new Request(`http://local${pathname}${search}`, init));
       res.writeHead(response.status, Object.fromEntries(response.headers));
       if (response.body) await pipeline(Readable.fromWeb(/** @type {any} */ (response.body)), res);
       else res.end();

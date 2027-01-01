@@ -1,0 +1,159 @@
+{
+ "fields": [
+  {
+   "id": "name",
+   "label": "Full name",
+   "kind": "text"
+  },
+  {
+   "id": "father",
+   "label": "Father's / husband's name",
+   "kind": "text"
+  },
+  {
+   "id": "dob",
+   "label": "Date of birth",
+   "kind": "date"
+  },
+  {
+   "id": "age",
+   "label": "Age",
+   "kind": "number"
+  },
+  {
+   "id": "gender",
+   "label": "Gender",
+   "kind": "choice",
+   "options": [
+    "Male",
+    "Female",
+    "Other"
+   ]
+  },
+  {
+   "id": "village",
+   "label": "Village / town",
+   "kind": "text"
+  },
+  {
+   "id": "district",
+   "label": "District",
+   "kind": "text"
+  },
+  {
+   "id": "work",
+   "label": "Occupation",
+   "kind": "text"
+  },
+  {
+   "id": "mobile",
+   "label": "Mobile number",
+   "kind": "number"
+  },
+  {
+   "id": "nominee",
+   "label": "Name of nominee",
+   "kind": "text"
+  },
+  {
+   "id": "relation",
+   "label": "Relationship with nominee",
+   "kind": "text"
+  }
+ ],
+ "cases": [
+  {
+   "name": "Everything fits",
+   "values": {
+    "name": "RAMESH PATEL",
+    "father": "KANTIBHAI PATEL",
+    "dob": "05/05/1980",
+    "age": "46",
+    "gender": "Male",
+    "village": "SIDDHPUR",
+    "district": "PATAN",
+    "work": "TAILOR",
+    "mobile": "9876543210",
+    "nominee": "KAVITA PATEL",
+    "relation": "DAUGHTER"
+   },
+   "wrong": []
+  },
+  {
+   "name": "Age does not go with the date of birth",
+   "values": {
+    "name": "RAMESH PATEL",
+    "father": "KANTIBHAI PATEL",
+    "dob": "05/05/1980",
+    "age": "64",
+    "gender": "Male",
+    "village": "SIDDHPUR",
+    "district": "PATAN",
+    "work": "TAILOR",
+    "mobile": "9876543210",
+    "nominee": "KAVITA PATEL",
+    "relation": "DAUGHTER"
+   },
+   "wrong": [
+    "age",
+    "dob"
+   ]
+  },
+  {
+   "name": "Born in the future",
+   "values": {
+    "name": "RAMESH PATEL",
+    "father": "KANTIBHAI PATEL",
+    "dob": "05/05/2080",
+    "age": "",
+    "gender": "Male",
+    "village": "SIDDHPUR",
+    "district": "PATAN",
+    "work": "TAILOR",
+    "mobile": "9876543210",
+    "nominee": "KAVITA PATEL",
+    "relation": "DAUGHTER"
+   },
+   "wrong": [
+    "dob"
+   ]
+  },
+  {
+   "name": "Nominee is the same person",
+   "values": {
+    "name": "RAMESH PATEL",
+    "father": "KANTIBHAI PATEL",
+    "dob": "05/05/1980",
+    "age": "46",
+    "gender": "Male",
+    "village": "SIDDHPUR",
+    "district": "PATAN",
+    "work": "TAILOR",
+    "mobile": "9876543210",
+    "nominee": "RAMESH PATEL",
+    "relation": "SELF"
+   },
+   "wrong": [
+    "nominee",
+    "relation"
+   ]
+  },
+  {
+   "name": "Some blanks left empty, as is allowed",
+   "values": {
+    "name": "RAMESH PATEL",
+    "father": "KANTIBHAI PATEL",
+    "dob": "05/05/1980",
+    "age": "46",
+    "gender": "Male",
+    "village": "SIDDHPUR",
+    "district": "PATAN",
+    "work": "",
+    "mobile": "",
+    "nominee": "KAVITA PATEL",
+    "relation": "DAUGHTER"
+   },
+   "wrong": []
+  }
+ ]
+}

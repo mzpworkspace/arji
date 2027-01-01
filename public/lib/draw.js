@@ -3,7 +3,9 @@
 /** @typedef {{ x: number, y: number, w: number, h: number }} Rect */
 
 const INK = '#1b3a9c';
-const TYPEFACE = '"Courier Prime", "Anek Devanagari", "Anek Gujarati", "Noto Sans", monospace';
+const TYPEFACE = '"Courier Prime", Anek, monospace';
+/** What the page has to load before this text can be drawn. @param {string} text */
+export const loadPen = (text) => Promise.all(['"Courier Prime"', 'Anek'].map((face) => document.fonts.load(`700 20px ${face}`, text)));
 
 /** @param {number[]} box ymin, xmin, ymax, xmax on a 0-1000 scale @param {number} W @param {number} H @returns {Rect} */
 export const toPixels = ([y0, x0, y1, x1], W, H) => ({ x: (x0 / 1000) * W, y: (y0 / 1000) * H, w: ((x1 - x0) / 1000) * W, h: ((y1 - y0) / 1000) * H });
@@ -59,36 +61,95 @@ export function cellLetters(field, value) {
 }
 
 /**
- * Writes one answer on the page.
+ * @typedef {{ x: number, y: number, w: number, h: number, back: boolean }} Stretch one line of writing; back: written right to left
+ * @typedef {{ stretches: Stretch[], paint: () => void }} Ink
+ */
+
+/**
+ * Works out how one answer is written on the page, without writing it yet.
  * @param {CanvasRenderingContext2D} ctx
  * @param {{ kind: string, cells: number, rect: Rect, options: { label: string, rect: Rect }[] }} field
- * @param {string} value @param {number} pageH
+ * @param {string} value @param {number} pageH @returns {Ink}
  */
-export function write(ctx, field, value, pageH) {
-  ctx.save();
-  ctx.fillStyle = ctx.strokeStyle = INK;
+export function planInk(ctx, field, value, pageH) {
   const { rect } = field;
+  const back = /[\u0590-\u08ff]/.test(value);
+  const pen = (/** @type {() => void} */ draw) => () => {
+    ctx.save();
+    ctx.fillStyle = ctx.strokeStyle = INK;
+    draw();
+    ctx.restore();
+  };
   if (field.kind === 'choice') {
     const option = field.options.find((o) => o.label === value);
-    if (option) tick(ctx, option.rect, pageH);
-  } else if (field.cells) {
+    if (!option) return { stretches: [], paint() {} };
+    const s = Math.max(Math.min(option.rect.w, option.rect.h), pageH * 0.01);
+    return {
+      stretches: [{ x: option.rect.x - s * 0.3, y: option.rect.y - s, w: s * 1.9, h: s * 3, back: false }],
+      paint: pen(() => tick(ctx, option.rect, pageH)),
+    };
+  }
+  if (field.cells) {
     const cell = rect.w / field.cells;
     const size = Math.min(rect.h * 0.85, cell * 1.15);
-    ctx.font = `700 ${size}px ${TYPEFACE}`;
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    cellLetters(field, value).forEach((c, i) => ctx.fillText(c, rect.x + cell * (i + 0.5), rect.y + rect.h * 0.54));
-  } else {
-    const font = (/** @type {number} */ size) => `700 ${size}px ${TYPEFACE}`;
-    const pad = Math.min(rect.w * 0.02, pageH * 0.004);
-    const { size, lines } = layoutText((t, s) => { ctx.font = font(s); return ctx.measureText(t).width; }, value, rect.w - pad * 2, rect.h, pageH);
-    ctx.font = font(size);
-    ctx.textBaseline = 'alphabetic';
-    // One line sits on the rule at the bottom; an address starts at the top of its space.
-    const first = lines.length === 1 && rect.h < size * 2.6 ? rect.y + rect.h - size * 0.28 : rect.y + size * 1.1;
-    lines.forEach((line, i) => ctx.fillText(line, rect.x + pad, first + i * size * 1.4));
+    const letters = cellLetters(field, value);
+    return {
+      stretches: [{ x: rect.x, y: rect.y - size * 0.3, w: cell * letters.length, h: rect.h + size * 0.6, back: false }],
+      paint: pen(() => {
+        ctx.font = `700 ${size}px ${TYPEFACE}`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        letters.forEach((c, i) => ctx.fillText(c, rect.x + cell * (i + 0.5), rect.y + rect.h * 0.54));
+      }),
+    };
   }
+  const font = (/** @type {number} */ size) => `700 ${size}px ${TYPEFACE}`;
+  const pad = Math.min(rect.w * 0.02, pageH * 0.004);
+  const measure = (/** @type {string} */ t, /** @type {number} */ s) => { ctx.font = font(s); return ctx.measureText(t).width; };
+  ctx.save();
+  const { size, lines } = layoutText(measure, value, rect.w - pad * 2, rect.h, pageH);
+  const widths = lines.map((line) => measure(line, size));
   ctx.restore();
+  // One line sits on the rule at the bottom; an address starts at the top of its space.
+  const first = lines.length === 1 && rect.h < size * 2.6 ? rect.y + rect.h - size * 0.28 : rect.y + size * 1.1;
+  const start = (/** @type {number} */ i) => (back ? rect.x + rect.w - pad - widths[i] : rect.x + pad);
+  return {
+    stretches: lines.map((_, i) => ({ x: start(i) - size * 0.15, y: first + i * size * 1.4 - size * 1.1, w: widths[i] + size * 0.3, h: size * 1.7, back })),
+    paint: pen(() => {
+      ctx.font = font(size);
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'alphabetic';
+      lines.forEach((line, i) => ctx.fillText(line, start(i), first + i * size * 1.4));
+    }),
+  };
+}
+
+/** Writes one answer at once. @param {CanvasRenderingContext2D} ctx @param {any} field @param {string} value @param {number} pageH */
+export const write = (ctx, field, value, pageH) => planInk(ctx, field, value, pageH).paint();
+
+/**
+ * Shows the ink between two moments of the writing, and says where the pen is. The slices begin and end on whole pixels, so
+ * that no seam is left between them.
+ * @param {CanvasRenderingContext2D} ctx @param {Ink} ink @param {number} from 0 to 1 @param {number} to 0 to 1
+ */
+export function writeOn(ctx, { stretches, paint }, from, to) {
+  const all = stretches.reduce((sum, s) => sum + s.w, 0);
+  let passed = 0, tip = null;
+  for (const s of stretches) {
+    const a = Math.max(0, from * all - passed), b = Math.min(s.w, to * all - passed);
+    passed += s.w;
+    if (b <= a) continue;
+    const left = Math.round(s.back ? s.x + s.w - b : s.x + a), right = Math.round(s.back ? s.x + s.w - a : s.x + b);
+    tip = { x: s.back ? left : right, y: s.y + s.h * 0.72 };
+    if (right <= left) continue;
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(left, Math.floor(s.y), right - left, Math.ceil(s.h) + 1);
+    ctx.clip();
+    paint();
+    ctx.restore();
+  }
+  return tip;
 }
 
 /** @param {CanvasRenderingContext2D} ctx @param {Rect} r @param {number} pageH */

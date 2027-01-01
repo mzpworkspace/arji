@@ -1,7 +1,7 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "cleanUrls": true,
-  "functions": { "api/*.js": { "maxDuration": 120 } },
+  "functions": { "api/*.js": { "maxDuration": 120, "includeFiles": "public/forms/{bank,pension,clinic}.jpg" } },
   "headers": [
     {
       "source": "/(.*)",

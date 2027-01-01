@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { after, test } from 'node:test';
 import { setTimeout as wait } from 'node:timers/promises';
 import { JSDOM } from 'jsdom';
-import { calls, rawField, rawForm, says, script, speaks, streams } from './fake-gemini.js';
+import { calls, rawField, rawForm, fails, says, script, speaks, streams } from './fake-gemini.js';
 import { server } from '../server.js';
 import { makePdf } from '../public/lib/pdf.js';
 
@@ -18,6 +18,7 @@ const drawn = [];
 const context = new Proxy({}, { get: (_, name) => {
   if (name === 'measureText') return (s) => ({ width: s.length * 6 });
   if (name === 'getImageData') return (_x, _y, w, h) => ({ width: w, height: h, data: new Uint8ClampedArray(w * h * 4).fill(255) });
+  if (name === 'createImageData') return (w, h) => ({ width: w, height: h, data: new Uint8ClampedArray(w * h * 4) });
   return (...args) => { if (name === 'fillText') drawn.push(args[0]); };
 }, set: () => true });
 Object.assign(window.HTMLCanvasElement.prototype, {
@@ -28,8 +29,27 @@ window.Element.prototype.scrollBy = window.Element.prototype.scrollTo = window.s
 Object.defineProperty(window.document, 'fonts', { value: { load: async () => [] } });
 const sent = [];
 const serverFetch = globalThis.fetch;
-for (const name of ['window', 'document', 'FileReader', 'addEventListener', 'scrollTo', 'innerWidth']) globalThis[name] = name === 'window' ? window : window[name];
-Object.defineProperty(globalThis, 'navigator', { value: { languages: ['gu-IN'] }, configurable: true });
+for (const name of ['window', 'document', 'FileReader', 'addEventListener', 'scrollTo', 'innerWidth', 'requestAnimationFrame']) globalThis[name] = name === 'window' ? window : window[name];
+globalThis.requestAnimationFrame = window.requestAnimationFrame.bind(window);
+Object.defineProperty(globalThis, 'navigator', { value: {
+  languages: ['gu-IN'], mediaDevices: { getUserMedia: async () => ({ getTracks: () => [{ stop() { mic.open--; } }] }) },
+}, configurable: true });
+/** A microphone that hears someone talk for most of a second each time it is opened, and then a quiet room. */
+const mic = { open: 0, times: 0 };
+globalThis.MediaRecorder = class {
+  static isTypeSupported = () => true;
+  state = 'inactive';
+  mimeType = 'audio/webm;codecs=opus';
+  start() { this.state = 'recording'; mic.open++; mic.times++; mic.since = performance.now(); }
+  stop() { this.state = 'inactive'; queueMicrotask(() => { this.ondataavailable?.({ data: new window.Blob([new Uint8Array(900).fill(9)]) }); this.onstop?.(); }); }
+};
+globalThis.AudioContext = class {
+  state = 'running';
+  async resume() {}
+  createMediaStreamSource = () => ({ connect() {}, disconnect() {} });
+  createAnalyser = () => ({ fftSize: 0, getFloatTimeDomainData(wave) { wave.fill(performance.now() - mic.since < 800 ? 0.2 : 0.002); } });
+};
+globalThis.Blob = window.Blob;
 globalThis.createImageBitmap = async () => ({ width: 1000, height: 1400, close() {} });
 globalThis.Audio = class { src = ''; async play() { queueMicrotask(() => this.onended?.()); } pause() { this.onpause?.(); } };
 globalThis.fetch = (url, init) => {
@@ -39,7 +59,7 @@ globalThis.fetch = (url, init) => {
 };
 
 const $ = (selector) => window.document.querySelector(selector);
-const until = async (check, what) => { for (let i = 0; i < 200; i++) { if (check()) return; await wait(10); } assert.fail(`waited for ${what}; the desk says: ${$('#desk').textContent}`); };
+const until = async (check, what) => { for (let i = 0; i < 800; i++) { if (check()) return; await wait(10); } assert.fail(`waited for ${what}; the desk says: ${$('#desk').textContent}`); };
 const button = (text) => [...window.document.querySelectorAll('button')].find((b) => b.textContent === text);
 const typeAnswer = async (text) => {
   if (!$('#desk .entry')) $('#desk .secondary').click();
@@ -51,6 +71,8 @@ const AADHAAR = '4821 7733 9056';
 
 test('a form is filled from start to finish, and a locked number never leaves the page', async () => {
   const row = (n) => [100 + n * 60, 200, 130 + n * 60, 800];
+  let readOn;
+  const gate = new Promise((done) => { readOn = done; });
   script.reply = (body) => {
     if (body.model.includes('tts')) return speaks('RIFF');
     if (body.stream) {
@@ -62,9 +84,11 @@ test('a form is filled from start to finish, and a locked number never leaves th
         rawField({ label: 'Village', box_2d: row(4), question: 'કયું ગામ?' }),
         rawField({ label: 'I declare this is true', kind: 'declaration', box_2d: row(5) }),
         rawField({ label: 'Signature', kind: 'signature', box_2d: row(6) }),
-      ]));
+      ]), { gate });
     }
+    if (body.input.length === 1) return says({ read_back: 'તમારું નામ રમેશ પટેલ છે.', doubts: [{ id: 'p0f4', say: 'આ ગામ છે કે તાલુકો?' }] });
     const said = body.input[1].text;
+    if (said.includes('ગામ')) return fails(503);
     if (said.includes('Ramesh')) return says({ heard: said, intent: 'answer', reply: 'લખી દીધું.', writes: [{ id: 'p0f0', value: 'RAMESH PATEL' }, { id: 'p0f1', value: '05/05/1980' }] });
     return says({ heard: said, intent: 'answer', reply: 'લખી દીધું.', writes: [{ id: 'p0f4', value: 'VAGHROL' }] });
   };
@@ -75,6 +99,9 @@ test('a form is filled from start to finish, and a locked number never leaves th
   await until(() => !$('#cover').hidden, 'the page to cover');
   $('#read').click();
   await until(() => $('#desk h2')?.textContent === 'તમારું નામ શું છે?', 'the first question');
+  assert.match($('#count').textContent, /…$/, 'the first question is asked while the page is still being read');
+  readOn();
+  await until(() => $('#count').textContent === '1 / 5', 'the rest of the page');
 
   await typeAnswer(`my number is ${AADHAAR}`);
   assert.equal($('#desk h2').textContent, 'તમારું નામ શું છે?', 'a long number typed in the wrong place is held back');
@@ -85,16 +112,74 @@ test('a form is filled from start to finish, and a locked number never leaves th
   await typeAnswer(AADHAAR);
   await until(() => button('Female'), 'the choices');
   button('Female').click();
+  await typeAnswer('ગામ Vaghrol');
+  await until(() => button('મેં લખ્યું એમ જ લખી દો'), 'the way on when Gemini is busy');
+  assert.equal($('#desk .entry input').value, 'ગામ Vaghrol', 'nothing that was typed is lost');
   await typeAnswer('Vaghrol');
   await until(() => button('PDF ડાઉનલોડ કરો'), 'the finished form');
+  await until(() => /આ ગામ છે કે તાલુકો/.test($('#desk').textContent), 'the doubt that the check raised');
+  button('ફોર્મ વાંચી સંભળાવો').click();
+  button('ફોર્મ ફરી ભરાતું જુઓ').click();
 
   assert.ok(drawn.includes('RAMESH PATEL') && drawn.includes('VAGHROL'));
   assert.ok(drawn.includes('4') && drawn.includes('0'), 'the locked number is on the form');
   assert.match($('#desk').textContent, /I declare this is true/);
-  const traffic = sent.map((s) => s.body).join('\n') + calls.map((c) => c.raw).join('\n');
-  assert.ok(sent.filter((s) => s.url === '/api/answer').length === 2);
+  const traffic = sent.map((s) => s.url + s.body).join('\n') + calls.map((c) => c.raw).join('\n');
+  assert.equal(sent.filter((s) => s.url === '/api/answer').length, 3);
+  assert.equal(sent.filter((s) => s.url === '/api/review').length, 1);
   assert.ok(!traffic.includes(AADHAAR) && !traffic.includes(AADHAAR.replaceAll(' ', '')), 'the number is in no request');
-  for (const s of sent.filter((r) => r.url === '/api/answer')) assert.doesNotMatch(s.body, /Aadhaar/);
+  for (const s of sent.filter((r) => /answer|review/.test(r.url))) assert.doesNotMatch(s.body, /Aadhaar/);
+});
+
+test('a form is filled by someone who only speaks: no language chosen, a page on its side, and one tap on the microphone', async () => {
+  button('ફરી શરૂ કરો').click();
+  sent.length = calls.length = 0;
+  let readings = 0;
+  const heard = [];
+  script.reply = (body) => {
+    if (body.model.includes('tts')) return speaks('RIFF');
+    if (body.stream) {
+      return streams(rawForm([rawField({ question: 'نام؟', box_2d: [100, 200, 130, 800] }), rawField({ label: 'Village', question: 'گاؤں؟', box_2d: [200, 200, 230, 800] })], { turn: readings++ ? 'none' : 'left', purpose: 'بینک کا فارم' }));
+    }
+    if (body.input.length === 1 && body.input[0].type === 'audio') return says({ language: 'ur', reply: 'فارم کی تصویر لیجیے' });
+    if (body.input.length === 1) return says({ read_back: 'x', doubts: [] });
+    heard.push(body.input[1].type);
+    return says({ heard: 'x', intent: 'answer', reply: 'لکھ دیا', writes: [heard.length === 1 ? { id: 'p0f0', value: 'RAMESH' } : { id: 'p0f1', value: 'VAGHROL' }] });
+  };
+
+  $('#guess').click();
+  await until(() => window.document.documentElement.dir === 'rtl', 'Urdu, heard from the microphone');
+  assert.equal($('#languages [aria-checked=true]').value, 'ur');
+
+  $('#samples button:last-child').click();
+  await until(() => !$('#cover').hidden, 'the page to cover');
+  $('.tools button').click();
+  const dots = [...window.document.querySelectorAll('.dot')];
+  assert.equal(dots.length, 4);
+  assert.ok($('#read').disabled, 'a page is not sent while its corners are being moved');
+  const before = dots[0].style.left;
+  dots[0].dispatchEvent(new window.KeyboardEvent('keydown', { key: 'ArrowRight' }));
+  assert.notEqual(dots[0].style.left, before, 'a corner moves with the arrow keys');
+  $('.tools .primary').click();
+  $('#read').click();
+  await until(() => $('#desk h2')?.textContent === 'نام؟', 'the first question, after the page was turned');
+  assert.equal(readings, 2);
+
+  $('.mic').click();
+  await until(() => $('#desk .primary')?.textContent === 'PDF ڈاؤن لوڈ کیجیے', 'the finished form');
+  assert.deepEqual(heard, ['audio', 'audio'], 'the second answer was heard without another tap');
+  assert.ok(drawn.includes('VAGHROL'));
+  assert.equal(mic.open, 0, 'the microphone is closed');
+});
+
+test('every language can be chosen, and every line of the page is then in it', async () => {
+  for (const choice of window.document.querySelectorAll('#languages button')) {
+    choice.click();
+    await until(() => window.document.documentElement.lang === choice.value && choice.getAttribute('aria-checked') === 'true', choice.value);
+    for (const node of window.document.querySelectorAll('[data-t]')) assert.ok(node.textContent && node.textContent !== 'undefined', `${choice.value} ${node.dataset.t}`);
+    assert.equal(window.document.querySelectorAll('#samples button').length, 4);
+    assert.doesNotMatch($('#samples').textContent, /undefined/);
+  }
 });
 
 test('the PDF has the right structure', () => {

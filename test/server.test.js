@@ -4,8 +4,10 @@ import { ask, calls, fails, picture, rawField, rawForm, says, script, speaks, st
 import { answer } from '../server/answer.js';
 import { cleanField, fitValue, isPrivateLabel } from '../server/fields.js';
 import { limit, sign } from '../server/http.js';
-import { partialFields, read } from '../server/read.js';
-import { speak } from '../server/speak.js';
+import { hello } from '../server/hello.js';
+import { partialFields, read, readSample } from '../server/read.js';
+import { review } from '../server/review.js';
+import { speak, speakSample } from '../server/speak.js';
 
 beforeEach(() => { calls.length = 0; });
 const lines = async (response) => (await response.text()).trim().split('\n').map((l) => JSON.parse(l));
@@ -15,11 +17,11 @@ test('a page is read: fields stream out cleaned, and the request is what the API
   script.reply = () => streams(rawForm([rawField(), rawField({ label: 'Aadhaar number', kind: 'number', cells: 12 }), rawField({ label: 'No box', box_2d: [1, 2] })]));
   const events = await lines(await read(ask('/api/read', { lang: 'gu', image: picture })));
   assert.deepEqual(events.map((e) => e.type), ['form', 'field', 'field', 'done']);
-  assert.deepEqual(events[0].carry, ['Ration card']);
+  assert.deepEqual(events.at(-1).carry, ['Ration card']);
   assert.equal(events[2].field.private, true, 'an Aadhaar box is locked even when the model did not say so');
   const { url, body } = calls[0];
   assert.match(url, /\/v1(beta)?\/interactions$/);
-  assert.equal(body.model, 'gemini-helium');
+  assert.equal(body.model, 'gemini-4-hydrogen');
   assert.equal(body.store, false);
   assert.match(body.system_instruction, /Gujarati/);
   assert.equal(body.input[1].type, 'image');
@@ -29,11 +31,11 @@ test('a page is read: fields stream out cleaned, and the request is what the API
 });
 
 test('a busy model is replaced by the next, and when all are busy the page is told so', async () => {
-  script.reply = (body) => (body.model === 'gemini-helium' ? fails(429) : streams(rawForm([rawField()])));
+  script.reply = (body) => (body.model === 'gemini-4-hydrogen' ? fails(429) : streams(rawForm([rawField()])));
   const events = await lines(await read(ask('/api/read', { lang: 'en', image: picture })));
-  assert.equal(events.at(-1).model, 'gemini-4-hydrogen');
+  assert.equal(events.at(-1).model, 'gemini-3.8-flash');
   script.reply = () => fails(429);
-  assert.deepEqual(await lines(await read(ask('/api/read', { lang: 'en', image: picture }))), [{ type: 'error', error: 'busy' }]);
+  assert.deepEqual((await lines(await read(ask('/api/read', { lang: 'en', image: picture })))).at(-1), { type: 'error', error: 'busy' });
 });
 
 test('a model that failed is left alone for a minute', async () => {
@@ -44,13 +46,96 @@ test('a model that failed is left alone for a minute', async () => {
   assert.deepEqual(calls.map((c) => c.body.model), ['gemini-3.5-flash-lite', 'gemini-3.1-flash-lite', 'gemini-3.1-flash-lite']);
 });
 
-test('a stream that breaks half way is reported, not written twice by a second model', async () => {
-  const form = rawForm([rawField(), rawField()]);
-  script.reply = () => streams(form, { cutAt: JSON.stringify(form).length - 30 });
+const until = async (check) => { while (!check()) await new Promise((go) => { setImmediate(go); }); };
+
+test('while a model says nothing, the next one is asked as well, and the silent one is then left alone', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  script.reply = (body) => (body.model === 'gemini-4-hydrogen' ? new Promise(() => {}) : streams(rawForm([rawField()])));
+  const reading = read(ask('/api/read', { lang: 'en', image: picture })).then(lines);
+  await until(() => calls.length === 1);
+  t.mock.timers.tick(11_000);
+  const events = await reading;
+  assert.deepEqual(events.map((e) => e.type), ['form', 'field', 'done']);
+  assert.equal(events.at(-1).model, 'gemini-3.8-flash');
+  assert.ok(calls[0].signal.aborted, 'the silent request is stopped');
+  assert.equal((await lines(await read(ask('/api/read', { lang: 'en', image: picture })))).at(-1).model, 'gemini-3.8-flash');
+  assert.equal(calls.length, 3, 'the silent model was not asked again');
+});
+
+test('a slow model still wins when it answers before the one that was asked after it', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  let speakUp;
+  const ok = { heard: '', intent: 'skip', reply: 'ok', writes: [] };
+  script.reply = (body) => (body.model === 'gemini-3.5-flash-lite' ? new Promise((go) => { speakUp = () => go(says(ok)); }) : new Promise(() => {}));
+  const answering = answer(ask('/api/answer', { lang: 'en', fields: [field()], current: 'p0f0', text: 'hello' }));
+  await until(() => calls.length === 1);
+  t.mock.timers.tick(4000);
+  await until(() => calls.length === 2);
+  speakUp();
+  assert.equal((await (await answering).json()).model, 'gemini-3.5-flash-lite');
+});
+
+test('the test page can compare models, but only ones the app uses', async () => {
+  script.reply = () => streams(rawForm([rawField()]));
+  await lines(await read(ask('/api/read', { lang: 'en', image: picture, model: 'gemini-3.5-flash-lite' })));
+  assert.equal(calls[0].body.model, 'gemini-3.5-flash-lite');
+  assert.equal((await read(ask('/api/read', { lang: 'en', image: picture, model: 'something-else' }))).status, 400);
+});
+
+test('when a stream breaks half way, the next model reads the rest and nothing is written twice', async () => {
+  const row = (n) => [n * 100, 200, n * 100 + 30, 800];
+  const form = rawForm([1, 2, 3].map((n) => rawField({ label: `Line ${n}`, box_2d: row(n) })));
+  const other = rawForm([1, 2, 3].map((n) => rawField({ label: `Line ${n}`, box_2d: row(n).map((v) => v + 4) })));
+  script.reply = (body) => (body.model === 'gemini-4-hydrogen' ? streams(form, { cutAt: JSON.stringify(form).length - 250 }) : streams(other));
   const events = await lines(await read(ask('/api/read', { lang: 'en', image: picture })));
-  assert.deepEqual(events.map((e) => e.type), ['form', 'field', 'error']);
-  assert.equal(events.at(-1).error, 'cut_off');
-  assert.equal(calls.length, 1);
+  assert.deepEqual(events.filter((e) => e.type === 'field').map((e) => [e.field.id, e.field.label]), [['f0', 'Line 1'], ['f1', 'Line 2'], ['f2', 'Line 3']]);
+  assert.equal(events.filter((e) => e.type === 'form').length, 1);
+  assert.equal(events.at(-1).type, 'done');
+  script.reply = () => streams(form, { cutAt: JSON.stringify(form).length - 250 });
+  assert.equal((await lines(await read(ask('/api/read', { lang: 'en', image: picture })))).at(-1).error, 'cut_off', 'when nobody can finish it, the page is told');
+});
+
+test('a page lying on its side is sent back to be turned, unless it was turned already', async () => {
+  script.reply = () => streams(rawForm([rawField()], { turn: 'left' }));
+  const first = await lines(await read(ask('/api/read', { lang: 'en', image: picture, may_turn: true })));
+  assert.deepEqual(first.map((e) => e.type), ['turn']);
+  assert.equal(first[0].turn, 'left');
+  assert.equal((await lines(await read(ask('/api/read', { lang: 'en', image: picture })))).at(-1).type, 'done');
+});
+
+test('a sample form can be kept by the network in front, a form of your own cannot', async () => {
+  script.reply = () => streams(rawForm([rawField()]));
+  const get = (path) => new Request(`http://arji.test${path}`, { headers: { 'x-forwarded-for': '10.1.1.1' } });
+  const sample = await readSample(get('/api/read?sample=clinic&lang=hi'));
+  assert.match(sample.headers.get('cache-control'), /s-maxage/);
+  assert.equal((await lines(sample)).at(-1).type, 'done');
+  assert.match(calls[0].body.input[1].data, /^\/9j\//, 'the picture of the sample was sent');
+  assert.equal((await readSample(get('/api/read?sample=../secret&lang=hi'))).status, 404);
+  assert.equal((await read(ask('/api/read', { lang: 'en', image: picture }))).headers.get('cache-control'), 'no-store');
+  script.reply = () => fails(500);
+  await assert.rejects(async () => (await readSample(get('/api/read?sample=clinic&lang=hi'))).text(), 'a failed reading ends broken, so that nobody keeps it');
+  script.reply = () => speaks('RIFF');
+  const q = new URLSearchParams({ text: 'Name?', signature: sign('Name?') });
+  assert.match((await speakSample(get(`/api/speak?${q}`))).headers.get('cache-control'), /s-maxage/);
+  assert.equal((await speakSample(get('/api/speak?text=Name%3F&signature=x'))).status, 403);
+});
+
+test('the finished form is checked without the locked boxes, and doubts about unknown fields are dropped', async () => {
+  const fields = [field({ value: 'RAMESH' }), field({ id: 'p0f1', label: 'Aadhaar number', value: '482177339056' }), field({ id: 'p0f2', label: 'Age', value: '5' })];
+  script.reply = () => says({ read_back: 'Your name is Ramesh.', doubts: [{ id: 'p0f2', say: 'Is the age right?' }, { id: 'p0f2', say: 'Again' }, { id: 'p0f1', say: 'Give the number' }] });
+  const result = await (await review(ask('/api/review', { lang: 'en', fields }))).json();
+  assert.deepEqual(result.doubts.map((d) => d.id), ['p0f2']);
+  assert.equal(result.signature, sign('Your name is Ramesh.'));
+  assert.doesNotMatch(calls[0].raw, /482177339056|Aadhaar/);
+  assert.equal((await review(ask('/api/review', { lang: 'en', fields: [field()] }))).status, 400, 'an empty form is not sent');
+});
+
+test('the language is heard, and an unknown one is not guessed', async () => {
+  const say = () => hello(ask('/api/hello', { audio: { type: 'audio/webm', data: picture.data } })).then((r) => r.json());
+  script.reply = () => says({ language: 'ta', reply: 'வணக்கம்' });
+  assert.equal((await say()).lang, 'ta');
+  script.reply = () => says({ language: 'constructor', reply: 'x' });
+  assert.deepEqual(await say().then(({ lang, reply }) => [lang, reply]), [null, '']);
 });
 
 test('a picture that is not a form is refused, and so is a file that is not a picture', async () => {
@@ -62,7 +147,7 @@ test('a picture that is not a form is refused, and so is a file that is not a pi
 
 test('a refused key stops at once instead of trying every model', async () => {
   script.reply = () => fails(403);
-  assert.equal((await lines(await read(ask('/api/read', { lang: 'en', image: picture }))))[0].error, 'not_configured');
+  assert.equal((await lines(await read(ask('/api/read', { lang: 'en', image: picture })))).at(-1).error, 'not_configured');
   assert.equal(calls.length, 1);
 });
 
@@ -116,6 +201,8 @@ test('dates, cells and choices are checked by code', () => {
   assert.equal(fitValue(f({ kind: 'date' }), '29-2-2024'), '29/02/2024');
   assert.equal(fitValue(f({ kind: 'date', cells: 8 }), '15081975'), '15/08/1975');
   assert.equal(fitValue(f({ kind: 'number', cells: 10 }), '98765 43210'), '9876543210');
+  assert.equal(fitValue(f({ kind: 'number', cells: 10, label: 'Mobile number' }), '98765'), null, 'half a phone number is not written');
+  assert.equal(fitValue(f({ kind: 'number', cells: 10, label: 'Amount' }), '500'), '500');
   assert.equal(fitValue(f({ kind: 'choice', options: ['Yes'] }), 'maybe'), null);
   assert.equal(fitValue(f({ kind: 'signature' }), 'Ramesh'), null, 'a signature is never written');
 });

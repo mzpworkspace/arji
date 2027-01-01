@@ -1,1 +1,1 @@
-export { speak as POST } from '../server/speak.js';
+export { speak as POST, speakSample as GET } from '../server/speak.js';

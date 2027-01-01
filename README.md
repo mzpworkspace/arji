@@ -2,16 +2,21 @@
 
 **Show the form. Say the answers. Arji writes them in.**
 
+Try it: <https://arji.vercel.app>
+
 Outside many public offices in India sits an *arji-navis*, a letter-writer. People who cannot read the form tell them their
 answers, and the letter-writer fills it in. Arji does that job on a phone.
 
-1. Photograph a paper form, or open a PDF.
+1. Photograph a paper form, crooked and in bad light if need be, or open a PDF. Arji lays the page flat.
 2. Arji finds every blank and asks for it aloud, one question at a time, in your language.
-3. Answer by speaking. One sentence can fill several blanks: "I'm Ramesh Patel from Patan, born 5 May 1980".
-4. Get the same form back, filled in, as a PDF to print and sign.
+3. Talk. One sentence can fill several blanks: "I'm Ramesh Patel from Patan, born 5 May 1980". The microphone closes when you
+   stop speaking and opens again after the next question, so a whole form can be filled with one tap.
+4. A pen writes each answer on your own form. Arji then checks it the way an office clerk would, reads it back to you, and
+   gives you the same form as a PDF to print and sign.
 
-You can speak Gujarati, Hindi, English, Marathi, Bengali, Tamil, Telugu, Urdu, Spanish, Portuguese, Arabic, Swahili or
-Vietnamese. The answers are written in the language the form is printed in.
+It works in Gujarati, Hindi, English, Marathi, Bengali, Tamil, Telugu, Urdu, Spanish, Portuguese, Arabic, Swahili and
+Vietnamese. Someone who cannot read that list taps the microphone and says anything; Arji hears which language it is. The
+answers are written in the language the form is printed in.
 
 ## What makes it safe to use
 
@@ -23,8 +28,8 @@ Vietnamese. The answers are written in the language the form is printed in.
   copy that is sent. The finished form keeps the original.
 - **Arji never signs.** Signatures, thumb prints, photographs and declarations are left for the person, and each declaration is
   explained first in their language.
-- **Code checks what Gemini writes.** Dates must exist, choices must be on the form, and numbers must fit their boxes.
-  Anything else is asked again.
+- **Code checks what Gemini writes.** Dates must exist, choices must be on the form, and phone numbers must be complete.
+  Anything else is asked again, and Arji does not claim to have written it.
 - **Nothing is kept.** There is no database and no account. Interactions are sent with `store: false`.
 
 What does leave the phone: the photo of the form and what is said, which go to the Gemini API. On Gemini's free tier, Google
@@ -33,27 +38,38 @@ may use them to improve its products. The app says so on its first screen.
 ## How it is built
 
 ```
-Phone                                          Server                       Gemini
-─────                                          ──────                       ──────
-photo or PDF, cover numbers  ── /api/read ───▶ read.js    ── picture ─────▶ gemini-helium
-blanks light up one by one   ◀── JSON lines ── checks each ◀─ JSON stream ── finds blanks, writes questions
-question is heard            ── /api/speak ──▶ speak.js   ── sentence ────▶ gemini-3.8-flash-tts
-spoken answer                ── /api/answer ─▶ answer.js  ── sound ───────▶ gemini-3.5-flash-lite
-ink appears on the form      ◀── values ────── fields.js  ◀─ JSON ───────── hears, translates, fills several blanks
+Phone                                             Server                          Gemini
+─────                                             ──────                          ──────
+"say anything"                 ── /api/hello ───▶ hello.js   ── sound ──────────▶ gemini-3.5-flash-lite
+photo: find page, flatten, light  (page.js)
+cover numbers                  ── /api/read ────▶ read.js    ── picture ────────▶ gemini-4-hydrogen
+blanks light up one by one     ◀── JSON lines ─── checks each ◀── JSON stream ─── finds blanks, writes questions
+question is heard              ── /api/speak ───▶ speak.js   ── sentence ───────▶ gemini-3.8-flash-tts
+spoken answer                  ── /api/answer ──▶ answer.js  ── sound ──────────▶ gemini-3.5-flash-lite
+a pen writes on the form       ◀── values ─────── fields.js  ◀── JSON ─────────── hears, translates, fills several blanks
+doubts and a reading aloud     ◀── /api/review ── review.js  ◀── JSON ─────────── looks for what does not add up
 locked numbers, drawing, PDF: on the phone only
 ```
 
+- **Laying the page flat.** [`public/lib/page.js`](public/lib/page.js) finds the sheet of paper in a photo, follows its edges
+  past folds and shadows, undoes the perspective and evens out the light. It is plain JavaScript and runs on the phone. When
+  the edges are not clear the photo is used as it is, and the corners can be dragged by hand.
 - **Reading.** One Interactions API call turns the picture into a list of blanks: where to write, what kind of answer fits,
-  whether it is secret, and how to ask for it aloud. The answer is streamed, and each blank is shown as soon as its JSON is
-  complete.
+  whether it is secret, and how to ask for it aloud. The answer is streamed. Each blank is shown as soon as its own JSON is
+  complete, and the first question is asked while the rest of the page is still being read.
 - **Answering.** Gemini gets the sound itself, not a transcript, together with the blanks. It decides which ones the words
   answer, and whether the person was asking something or wants to skip.
+- **Checking.** When the questions are done, Gemini looks for what an office would send back: an age that does not go with a
+  date of birth, an answer in the wrong place. It raises a question; the person decides.
+- **Staying up.** Each job has an order of models ([`server/gemini.js`](server/gemini.js)). When one fails the next is asked.
+  When one is silent for too long the next is asked as well, and the first to answer wins. When a stream breaks in the middle
+  of a page, another model reads it and only the missing blanks are added. When Gemini's voice is slow or used up, the
+  phone's own voice speaks. When nothing answers, typed words can still go on the form.
+- **Sparing the quota.** A sample form is the same for everybody, so the network in front of the server may keep its reading and
+  its questions for a day. A form of your own is never kept.
 - **Speaking.** The server signs every sentence it writes and reads out only signed ones, so the speech endpoint cannot be used
   for anything else.
-- **Falling back.** Each job has an order of models. When one is out of quota, the next one answers. When Gemini's voice is used
-  up, the phone's own voice takes over.
-- **Drawing.** The answers are drawn on the original picture and moved onto the nearest ruled line. The PDF is made on the
-  phone.
+- **Drawing.** The answers are drawn on the page and moved onto the nearest ruled line. The PDF is made on the phone.
 
 There is no framework and no build step. The server uses one package, the official `@google/genai` SDK.
 
@@ -74,21 +90,29 @@ any container and listens on `PORT`. The key is read on the server and is never 
 
 ## Measure it
 
-Open `/bench` on a running copy. It reads the sample forms and runs a set of answers in six languages against live Gemini, then
-counts what was right. The forms are drawn by [`bench/make_forms.py`](bench/make_forms.py), which also records the exact place
-of every blank. The set includes questions, corrections, impossible dates and someone trying to give the app orders.
+Open `/bench` on a running copy. It runs against live Gemini and counts what was right:
+
+- three sample forms, flat and as phone photos, with the exact place of every blank known
+- twenty answers in six languages, with questions, corrections, impossible dates and someone trying to give the app orders
+- five finished forms, three of them with a mistake
+- a sentence spoken by Gemini and heard again
+
+[`bench/make_forms.py`](bench/make_forms.py) draws the forms and [`bench/make_photos.py`](bench/make_photos.py) puts them on a
+table, folded and in a shadow. `/bench?model=gemini-3.5-flash-lite` reads the forms with one model alone.
 
 ## Limits
 
 - Handwriting already on a form is left alone, not read.
-- A badly folded or very dark photo moves the boxes. Every answer can be changed by tapping it.
+- White paper on a white table has no edge to find. Then the corners have to be dragged by hand.
+- The app's own words in the thirteen languages were written by an AI and have not all been checked by native speakers.
 - Arji explains what a form says. It does not give legal advice, and it cannot say whether someone qualifies.
 - People should not say an identity or bank number aloud: sound goes to Gemini.
 
 ## Made with
 
 Gemini API through `@google/genai`; [PDF.js](https://mozilla.github.io/pdf.js/) (Apache-2.0) to open PDFs; the
-[Anek](https://github.com/EkType/Anek), Noto Sans Arabic and [Courier Prime](https://quoteunquoteapps.com/courierprime/) typefaces (OFL). The sample
-bank, office and clinic are invented. The code was written with the help of an AI coding assistant.
+[Anek](https://github.com/EkType/Anek), [Noto Sans Arabic](https://github.com/notofonts/arabic) and
+[Courier Prime](https://quoteunquoteapps.com/courierprime/) typefaces (OFL). The sample bank, office and clinic are invented.
+The code was written with the help of an AI coding assistant.
 
 MIT licence.

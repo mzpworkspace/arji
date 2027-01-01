@@ -1,1 +1,1 @@
-export { read as POST } from '../server/read.js';
+export { read as POST, readSample as GET } from '../server/read.js';
