@@ -15,7 +15,7 @@ export const toPixels = ([y0, x0, y1, x1], W, H) => ({ x: (x0 / 1000) * W, y: (y
  * @param {(text: string, size: number) => number} measure @param {string} value @param {number} w @param {number} h @param {number} pageH
  */
 export function layoutText(measure, value, w, h, pageH) {
-  const largest = Math.min(h * 0.8, pageH * 0.0165);
+  const largest = Math.min(h * 0.8, pageH * 0.0205);
   const smallest = Math.max(pageH * 0.0075, 5);
   for (let size = Math.max(largest, smallest); ; size *= 0.93) {
     const last = size <= smallest;
@@ -56,7 +56,7 @@ export function snapToLine(grey, r, pageH) {
   }
   const line = best ?? bottom;
   // The place to write is often marked as thin as the line itself. Words need room above it.
-  const top = Math.max(0, Math.min(r.y, line - 1 - pageH * 0.0165));
+  const top = Math.max(0, Math.min(r.y, line - 1 - pageH * 0.0215));
   return { ...r, y: top, h: line - 1 - top };
 }
 
@@ -97,6 +97,9 @@ export function snapCells(grey, r, cells, pageW, pageH) {
   return best ? { rect: { ...r, x: best.x, w: best.w }, cells: best.n } : { rect: r, cells };
 }
 
+/** The options ticked in a value such as "Passbook; ATM card". @param {string} value */
+export const chosenOf = (value) => value.split('; ');
+
 /**
  * One letter to a box. Eight boxes hold a date without its slashes, and a letter keeps its vowel signs.
  * @param {{ kind: string, cells: number }} field @param {string} value
@@ -127,12 +130,10 @@ export function planInk(ctx, field, value, pageH) {
     ctx.restore();
   };
   if (field.kind === 'choice') {
-    const option = field.options.find((o) => o.label === value);
-    if (!option) return { stretches: [], paint() {} };
-    const s = Math.max(Math.min(option.rect.w, option.rect.h), pageH * 0.01);
+    const chosen = field.options.filter((o) => chosenOf(value).includes(o.label) || o.label === value).map((o) => o.rect);
     return {
-      stretches: [{ x: option.rect.x - s * 0.3, y: option.rect.y - s, w: s * 1.9, h: s * 3, back: false }],
-      paint: pen(() => tick(ctx, option.rect, pageH)),
+      stretches: chosen.map((r) => { const s = Math.max(Math.min(r.w, r.h), pageH * 0.01); return { x: r.x - s * 0.3, y: r.y - s, w: s * 1.9, h: s * 3, back: false }; }),
+      paint: pen(() => { for (const r of chosen) tick(ctx, r, pageH); }),
     };
   }
   if (field.cells) {
@@ -157,7 +158,7 @@ export function planInk(ctx, field, value, pageH) {
   const widths = lines.map((line) => measure(line, size));
   ctx.restore();
   // One line sits on the rule at the bottom; an address starts at the top of its space.
-  const first = lines.length === 1 && rect.h < size * 2.6 ? rect.y + rect.h - size * 0.28 : rect.y + size * 1.1;
+  const first = lines.length === 1 && rect.h < size * 2.6 ? rect.y + rect.h - size * 0.2 : rect.y + size * 1.1;
   const start = (/** @type {number} */ i) => (back ? rect.x + rect.w - pad - widths[i] : rect.x + pad);
   return {
     stretches: lines.map((_, i) => ({ x: start(i) - size * 0.15, y: first + i * size * 1.4 - size * 1.1, w: widths[i] + size * 0.3, h: size * 1.7, back })),

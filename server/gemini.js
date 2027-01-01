@@ -24,6 +24,7 @@ export const JOBS = {
   glance: { patience: 5_000, choices: [
     { model: 'gemini-3.5-flash-lite', thinking: 'minimal', seconds: 30 }, { model: 'gemini-3.1-flash-lite', thinking: 'minimal', seconds: 30 },
   ] },
+  // Hydrogen is the slowest and has never misplaced a blank in our tests. Gemini 3.6 Flash is quicker, and once misplaced 8 of 21.
   read: { patience: 32_000, choices: [
     { model: 'gemini-4-hydrogen', thinking: 'low', seconds: 80 }, { model: 'gemini-3.8-flash', thinking: 'low', seconds: 60 },
     { model: 'gemini-3.6-flash', thinking: 'low', seconds: 50 }, { model: 'gemini-helium', thinking: 'low', seconds: 50 },
@@ -44,7 +45,8 @@ let client;
 export function gemini() {
   const apiKey = process.env.GEMINI_API_KEY;
   if (!apiKey) throw new AppError(503, 'not_configured', 'GEMINI_API_KEY is not set');
-  client ??= new GoogleGenAI({ apiKey });
+  // The live and the speech models are served under v1beta only; the library would ask v1.
+  client ??= new GoogleGenAI({ apiKey, httpOptions: { apiVersion: 'v1beta' } });
   return client;
 }
 

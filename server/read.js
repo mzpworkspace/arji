@@ -18,6 +18,7 @@ const SCHEMA = {
         type: 'object',
         properties: {
           label: { type: 'string', description: 'Label exactly as printed' },
+          section: { type: 'string', description: 'Heading it stands under, or empty' },
           kind: { type: 'string', enum: KINDS },
           box_2d: BOX,
           cells: { type: 'integer', description: 'Number of one-letter boxes, or 0' },
@@ -30,7 +31,7 @@ const SCHEMA = {
           question: { type: 'string' },
           help: { type: 'string' },
         },
-        required: ['label', 'kind', 'box_2d', 'cells', 'private', 'format', 'options', 'question', 'help'],
+        required: ['label', 'section', 'kind', 'box_2d', 'cells', 'private', 'format', 'options', 'question', 'help'],
       },
     },
     carry: { type: 'array', items: { type: 'string' } },
@@ -48,6 +49,8 @@ purpose: one short spoken sentence in ${lang}: what this form is for.
 
 fields, in the order a person should answer them, normally top to bottom:
 - box_2d is the EMPTY AREA WHERE THE ANSWER IS WRITTEN: the blank line, the white cell or the row of letter boxes. It is not the printed label. Be tight: it must not cover printed words.
+- section: the printed heading the blank stands under, such as "Nominee", when there is one. An age under that heading is the nominee's, and its question must say so.
+- format: what the page asks for. When it wants the whole form in block letters, that holds for every written field.
 - A row of single-letter boxes is one field; put the number of boxes in cells. Otherwise cells is 0.
 - kind "choice" is for boxes to tick or words to circle. Put every choice in options, with the small square itself (or the word to circle) as its box_2d, and as the field's box_2d the area around them all.
 - kind "number" is for what is written only in digits, such as an age, a phone number or a postcode.

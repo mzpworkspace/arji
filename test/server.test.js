@@ -20,7 +20,7 @@ test('a page is read: fields stream out cleaned, and the request is what the API
   assert.deepEqual(events.at(-1).carry, ['Ration card']);
   assert.equal(events[2].field.private, true, 'an Aadhaar box is locked even when the model did not say so');
   const { url, body } = calls[0];
-  assert.match(url, /\/v1(beta)?\/interactions$/);
+  assert.match(url, /\/v1beta\/interactions$/);
   assert.equal(body.model, 'gemini-4-hydrogen');
   assert.equal(body.store, false);
   assert.match(body.system_instruction, /Gujarati/);
@@ -36,6 +36,13 @@ test('a busy model is replaced by the next, and when all are busy the page is to
   assert.equal(events.at(-1).model, 'gemini-3.8-flash');
   script.reply = () => fails(429);
   assert.deepEqual((await lines(await read(ask('/api/read', { lang: 'en', glance: false, image: picture })))).at(-1), { type: 'error', error: 'busy' });
+});
+
+test('the heading above a blank travels with it, so that the age of a nominee is not taken for the age of the applicant', async () => {
+  assert.equal(cleanField(rawField({ label: 'Age', section: 'Nominee' }), 0)?.section, 'Nominee');
+  script.reply = () => says({ doubts: [], read_back: 'ok' });
+  await review(ask('/api/review', { lang: 'en', fields: [field({ label: 'Age', section: 'Nominee', value: '34' })] }));
+  assert.match(JSON.stringify(calls[0].body.input), /Nominee/);
 });
 
 test('a model that failed is left alone for a minute', async () => {
@@ -77,8 +84,8 @@ test('a slow model still wins when it answers before the one that was asked afte
 
 test('the test page can compare models, but only ones the app uses', async () => {
   script.reply = () => streams(rawForm([rawField()]));
-  await lines(await read(ask('/api/read', { lang: 'en', glance: false, image: picture, model: 'gemini-3.6-flash' })));
-  assert.equal(calls[0].body.model, 'gemini-3.6-flash');
+  await lines(await read(ask('/api/read', { lang: 'en', glance: false, image: picture, model: 'gemini-4-hydrogen' })));
+  assert.equal(calls[0].body.model, 'gemini-4-hydrogen');
   assert.equal((await read(ask('/api/read', { lang: 'en', glance: false, image: picture, model: 'something-else' }))).status, 400);
 });
 
@@ -259,6 +266,8 @@ test('dates, cells and choices are checked by code', () => {
   assert.equal(fitValue(f({ kind: 'number', cells: 10, label: 'Mobile number' }), '98765'), null, 'half a phone number is not written');
   assert.equal(fitValue(f({ kind: 'number', cells: 10, label: 'Amount' }), '500'), '500');
   assert.equal(fitValue(f({ kind: 'choice', options: ['Yes'] }), 'maybe'), null);
+  assert.equal(fitValue(f({ kind: 'choice', options: ['Passbook', 'ATM card', 'SMS'] }), 'passbook; ATM card'), 'Passbook; ATM card', 'several boxes can be ticked');
+  assert.equal(fitValue(f({ kind: 'choice', options: ['Passbook', 'ATM card'] }), 'Passbook; loan'), null);
   assert.equal(fitValue(f({ kind: 'signature' }), 'Ramesh'), null, 'a signature is never written');
 });
 

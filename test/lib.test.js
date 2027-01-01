@@ -18,7 +18,7 @@ test('a long value shrinks and wraps until it fits', () => {
 
 test('writing sits on a ruled line that is close by, and stays put when there is none', () => {
   const page = (line) => (_x, y) => (y === line ? 40 : 240);
-  assert.equal(snapToLine(page(106), { x: 10, y: 80, w: 300, h: 20 }, 1400).h, 25);
+  { const r = snapToLine(page(106), { x: 10, y: 80, w: 300, h: 20 }, 1400); assert.equal(r.y + r.h, 105); }
   const r = snapToLine(page(300), { x: 10, y: 80, w: 300, h: 20 }, 1400);
   assert.equal(r.y + r.h, 99);
 });

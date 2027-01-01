@@ -1,7 +1,7 @@
 // What leaves the phone. Every request about answers is built here, so that there is one place to read and to test.
 
 /**
- * @typedef {{ id: string, label: string, kind: string, format: string, help: string, cells: number, private: boolean,
+ * @typedef {{ id: string, label: string, section?: string, kind: string, format: string, help: string, cells: number, private: boolean,
  *   options: { label: string }[] }} FormField
  */
 
@@ -19,7 +19,7 @@ export function answerRequest(fields, values, current, lang, said) {
   return {
     lang, current, ...said,
     fields: fields.filter(canBeSpoken).map((f) => ({
-      id: f.id, label: f.label, kind: f.kind, format: f.format, help: f.help, cells: f.cells,
+      id: f.id, label: f.label, section: f.section, kind: f.kind, format: f.format, help: f.help, cells: f.cells,
       options: f.options.map((o) => o.label), value: values.get(f.id) ?? '',
     })),
   };

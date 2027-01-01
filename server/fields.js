@@ -9,7 +9,7 @@ export const BY_HAND = new Set(['signature', 'photo', 'declaration', 'office']);
  * @typedef {[number, number, number, number]} Box ymin, xmin, ymax, xmax on a 0-1000 scale
  * @typedef {{ label: string, box: Box }} Option
  * @typedef {{ id: string, label: string, kind: string, box: Box, private: boolean, cells: number,
- *   format: string, question: string, help: string, options: Option[] }} Field
+ *   section: string, format: string, question: string, help: string, options: Option[] }} Field
  */
 
 // Labels of numbers that can be used to steal an identity or money. A match locks the field: it is typed on the
@@ -68,7 +68,7 @@ export function cleanField(raw, index, prefix = 'f') {
     id: `${prefix}${index}`, label, kind, box, options,
     cells: Number.isInteger(raw.cells) && raw.cells > 1 && raw.cells <= 60 ? raw.cells : 0,
     private: !BY_HAND.has(kind) && kind !== 'choice' && (isPrivateLabel(label) || (raw.private === true && !WHOLE_NUMBER.test(label))),
-    format: str(raw.format, 120), question: str(raw.question, 400), help: str(raw.help, 600),
+    section: str(raw.section, 120), format: str(raw.format, 120), question: str(raw.question, 400), help: str(raw.help, 600),
   };
 }
 
@@ -86,7 +86,11 @@ const realDate = (day, month, year) => {
 export function fitValue(field, raw) {
   let value = str(raw, 300).replace(/\s+/g, ' ');
   if (!value || BY_HAND.has(field.kind)) return null;
-  if (field.kind === 'choice') return field.options.find((o) => o.toLowerCase() === value.toLowerCase()) ?? null;
+  if (field.kind === 'choice') {
+    const option = (/** @type {string} */ name) => field.options.find((o) => o.toLowerCase() === name.trim().toLowerCase());
+    const chosen = option(value) ? [option(value)] : value.split(';').map(option);
+    return chosen.every(Boolean) ? [...new Set(chosen)].join('; ') : null;
+  }
   if (field.kind === 'date') {
     const m = /^(\d{1,2})[/. -](\d{1,2})[/. -](\d{4})$/.exec(value) ?? /^(\d\d)(\d\d)(\d{4})$/.exec(value);
     if (!m || !realDate(Number(m[1]), Number(m[2]), Number(m[3]))) return null;

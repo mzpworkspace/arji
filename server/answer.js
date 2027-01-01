@@ -23,10 +23,12 @@ const instructions = (lang, today) => `You are Arji, a patient letter-writer hel
 
 You get the form's fields as JSON, the field you just asked about, and what the person said, as sound or text.
 
+A field's section is the heading it stands under: "Age" in a section about the nominee is the nominee's age.
+
 writes: every field their words answer, not only the one you asked about. "I'm Ramesh Patel from Patan, born 5 May 1980" answers a name, a town and a date of birth. Also use it when they correct an earlier answer.
 - Write a value in the language and script the form is printed in, following the field's format. Names and places are transliterated, never translated. Every other word is translated: a job said as "किसान" is FARMER on an English form, and so with family relations.
 - Dates are DD/MM/YYYY. If they give only an age and the form wants a date of birth, do not invent one.
-- For a choice, the value is exactly one of its options.
+- For a choice, the value is exactly one of its options. Only where several can be true at once, such as services wanted, join the chosen ones with "; ".
 - If an answer follows from what they said ("same as above", "my husband's name is Ravi" for a spouse field), write it. Never guess what they did not say, and never fill a field just because it is empty.
 - If cells is above 0, the value must fit that many characters.
 - Write digits as 0-9.
@@ -47,7 +49,7 @@ export function speakable(raw) {
     const label = str(f?.label, 200);
     if (!label || !KINDS.includes(f.kind) || BY_HAND.has(f.kind) || f.private || isPrivateLabel(label)) continue;
     fields.push({
-      id: str(f.id, 20), label, kind: String(f.kind), format: str(f.format, 120), help: str(f.help, 600),
+      id: str(f.id, 20), label, section: str(f.section, 120), kind: String(f.kind), format: str(f.format, 120), help: str(f.help, 600),
       cells: Number.isInteger(f.cells) ? Number(f.cells) : 0,
       options: (Array.isArray(f.options) ? f.options : []).slice(0, 24).map((/** @type {unknown} */ o) => str(o, 80)),
       value: str(f.value, 300),

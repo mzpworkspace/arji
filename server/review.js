@@ -16,10 +16,10 @@ const SCHEMA = {
 };
 
 /** @param {string} lang @param {string} today */
-const instructions = (lang, today) => `You are the clerk who receives paper forms at a counter and sends people home when something does not add up. Today is ${today}. Check this filled-in form before the person walks there. You get its fields as JSON.
+const instructions = (lang, today) => `You are the clerk who receives paper forms at a counter and sends people home when something does not add up. Today is ${today}. Check this filled-in form before the person walks there. You get its fields as JSON. section is the heading a field stands under: "Age" in a section about the nominee is the nominee's age, not the applicant's.
 
 doubts: at most three things that would make an office send it back, the worst first. Only what the fields themselves show:
-- two answers that contradict each other, such as an age that does not go with the date of birth, or a town outside the district given
+- two answers that contradict each other, such as an age that does not go with the same person's date of birth, a child as old as their parent, or a town outside the district given
 - an answer in the wrong place, or one that does not answer what the field asks
 - a date that cannot be right, such as a birth in the future
 - a blank that nearly every office insists on, such as the name or the date of birth. Do not list other blanks.
@@ -38,7 +38,7 @@ export async function review(request) {
     const fields = speakable(body.fields);
     if (!fields.some((f) => f.value)) throw new AppError(400, 'bad_request', 'Nothing is filled in');
     const result = await askJson(instructions(LANGUAGES[lang], new Date().toISOString().slice(0, 10)), SCHEMA,
-      [{ type: 'text', text: JSON.stringify(fields.map(({ id, label, kind, options, value }) => ({ id, label, kind, options, value }))) }]);
+      [{ type: 'text', text: JSON.stringify(fields.map(({ id, label, section, kind, options, value }) => ({ id, label, section, kind, options, value }))) }]);
     /** @type {{ id: string, say: string, signature: string }[]} */
     const doubts = [];
     for (const doubt of Array.isArray(result.doubts) ? result.doubts : []) {

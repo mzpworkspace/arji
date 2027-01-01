@@ -1,6 +1,6 @@
 import { isRightToLeft, LANGUAGES, textFor } from './i18n.js';
 import { align, alike } from './lib/align.js';
-import { loadPen, planInk, snapCells, snapToLine, toPixels, write, writeOn } from './lib/draw.js';
+import { chosenOf, loadPen, planInk, snapCells, snapToLine, toPixels, write, writeOn } from './lib/draw.js';
 import { makePdf } from './lib/pdf.js';
 import { answerRequest, canBeSpoken, hasLongNumber } from './lib/privacy.js';
 import { ApiError, blobToBase64, cornersOf, jpegOf, layFlat, openFile, post, postStream, Recorder, Speaker, turned } from './lib/device.js';
@@ -478,8 +478,9 @@ function settle(page, rough) {
       const draft = partners.get(exact);
       if (!draft) return exact;
       const { rect, spot, kind, cells, options, format } = exact;
+      const section = exact.section || draft.section;
       if (exact.private && !draft.private) Object.assign(draft, { question: exact.question, help: exact.help, signatures: exact.signatures });
-      Object.assign(draft, { rect, spot, kind, cells, options, format, private: draft.private || exact.private });
+      Object.assign(draft, { rect, spot, kind, cells, options, format, section, private: draft.private || exact.private });
       exact.owner = draft;
       keepWhatFits(draft);
       return draft;
@@ -505,8 +506,9 @@ function keepWhatFits(field) {
   const value = form.values.get(field.id);
   if (value === undefined) return;
   if (field.kind === 'choice') {
-    const [best] = field.options.toSorted((a, b) => alike(b.label, value) - alike(a.label, value));
-    if (best && alike(best.label, value) > 0.6) form.values.set(field.id, best.label);
+    const closest = (said) => field.options.toSorted((a, b) => alike(b.label, said) - alike(a.label, said)).find((o) => alike(o.label, said) > 0.6)?.label;
+    const chosen = [...new Set(chosenOf(value).map(closest).filter(Boolean))];
+    if (chosen.length) form.values.set(field.id, chosen.join('; '));
     else form.values.delete(field.id);
   } else if (!canBeSpoken(field) && !field.private || field.cells && field.kind !== 'date' && [...value].length > field.cells) form.values.delete(field.id);
 }
