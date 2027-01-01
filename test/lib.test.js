@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { align, alike } from '../public/lib/align.js';
 import { LANGUAGES, textFor } from '../public/i18n.js';
-import { cellLetters, layoutText, planInk, snapToLine, writeOn } from '../public/lib/draw.js';
+import { cellLetters, layoutText, planInk, snapCells, snapToLine, writeOn } from '../public/lib/draw.js';
 import { EndOfSpeech } from '../public/lib/listen.js';
 import { evenLight, findPage, flatSize, straighten } from '../public/lib/page.js';
 import { hasLongNumber } from '../public/lib/privacy.js';
@@ -18,7 +19,32 @@ test('a long value shrinks and wraps until it fits', () => {
 test('writing sits on a ruled line that is close by, and stays put when there is none', () => {
   const page = (line) => (_x, y) => (y === line ? 40 : 240);
   assert.equal(snapToLine(page(106), { x: 10, y: 80, w: 300, h: 20 }, 1400).h, 25);
-  assert.equal(snapToLine(page(300), { x: 10, y: 80, w: 300, h: 20 }, 1400).h, 20);
+  const r = snapToLine(page(300), { x: 10, y: 80, w: 300, h: 20 }, 1400);
+  assert.equal(r.y + r.h, 99);
+});
+
+test('a blank marked as thin as its line still gives words room above it', () => {
+  const r = snapToLine((_x, y) => (y === 200 ? 90 : 240), { x: 10, y: 196, w: 300, h: 3 }, 1400);
+  assert.equal(r.y + r.h, 199);
+  assert.ok(r.h > 20);
+});
+
+test('the boxes of a row are counted from their lines, not believed', () => {
+  const grey = (x) => (x >= 200 && x <= 560 && (x - 200) % 20 === 0 ? 60 : 240);
+  const given = { x: 195, y: 100, w: 372, h: 24 };
+  const { rect, cells } = snapCells(grey, given, 17, 1000, 1400);
+  assert.equal(cells, 18);
+  assert.ok(Math.abs(rect.x - 200) <= 2 && Math.abs(rect.w - 360) <= 3, JSON.stringify(rect));
+  assert.deepEqual(snapCells(() => 240, given, 17, 1000, 1400), { rect: given, cells: 17 });
+});
+
+test('the quick questions find their exact places, also when two blanks have the same name', () => {
+  const q = (label, kind = 'text') => ({ label, kind });
+  const quick = ['Name', 'Phone', 'Photo', 'Relation to patient', 'Phone', 'Not on the page'].map((l) => q(l));
+  const exact = ['Photo', 'Name', 'Phone:', 'Relation to patient', 'Phone', 'Signature'].map((l) => q(l));
+  const pairs = align(quick, exact);
+  assert.deepEqual(exact.map((e) => quick.indexOf(pairs.get(e))), [2, 0, 1, 3, 4, -1]);
+  assert.ok(alike('जन्म तिथि', 'जन्म तिथि:') > 0.9 && alike('आवेदक का नाम', 'मोबाइल नंबर') < 0.45);
 });
 
 test('letters go one to a box', () => {

@@ -7,6 +7,8 @@ export class AppError extends Error {
     super(detail ?? code);
     this.status = status;
     this.code = code;
+    /** Which models were asked in vain. @type {Failure[]} */
+    this.tried = [];
   }
 }
 
@@ -14,20 +16,26 @@ export class AppError extends Error {
 /** @typedef {{ choices: Choice[], patience: number }} Job patience: milliseconds of silence before the next model is asked as well */
 
 // Each job has its own order of models. Quotas are counted per model, so when one is used up the next one answers.
-// A form is read once, which is worth strong eyes. Answers come many to a form, so they go first to the Lite models,
-// which are quick and have by far the largest free quota.
-/** @type {Record<'read' | 'answer' | 'speak', Job>} */
+// A page is read twice at once. The Lite models name the blanks within a second or two, but point to the wrong places. The
+// strong models think for many seconds first and then point exactly. Answers come many to a form, so they go to the Lite
+// models as well, which have by far the largest free quota.
+/** @type {Record<'glance' | 'read' | 'answer' | 'speak', Job>} */
 export const JOBS = {
-  read: { patience: 11_000, choices: [
-    { model: 'gemini-4-hydrogen', thinking: 'low', seconds: 75 }, { model: 'gemini-3.8-flash', thinking: 'low', seconds: 50 },
-    { model: 'gemini-3.5-flash-lite', thinking: 'low', seconds: 50 }, { model: 'gemini-3.6-flash', thinking: 'low', seconds: 50 },
-    { model: 'gemini-helium', thinking: 'minimal', seconds: 50 },
+  glance: { patience: 5_000, choices: [
+    { model: 'gemini-3.5-flash-lite', thinking: 'minimal', seconds: 30 }, { model: 'gemini-3.1-flash-lite', thinking: 'minimal', seconds: 30 },
+  ] },
+  read: { patience: 32_000, choices: [
+    { model: 'gemini-4-hydrogen', thinking: 'low', seconds: 80 }, { model: 'gemini-3.8-flash', thinking: 'low', seconds: 60 },
+    { model: 'gemini-3.6-flash', thinking: 'low', seconds: 50 }, { model: 'gemini-helium', thinking: 'low', seconds: 50 },
   ] },
   answer: { patience: 4_000, choices: [
     { model: 'gemini-3.5-flash-lite', thinking: 'low', seconds: 15 }, { model: 'gemini-3.1-flash-lite', thinking: 'low', seconds: 15 },
     { model: 'gemini-4-hydrogen', thinking: 'low', seconds: 20 }, { model: 'gemini-3.8-flash', thinking: 'low', seconds: 20 },
   ] },
-  speak: { patience: 7_000, choices: [{ model: 'gemini-3.8-flash-tts', seconds: 15 }, { model: 'gemini-3.8-flash-lite-tts', seconds: 15 }] },
+  // The speech models allow only a handful of sentences a day for free, so the live model speaks first.
+  speak: { patience: 6_000, choices: [
+    { model: 'gemini-3.8-live', seconds: 15 }, { model: 'gemini-3.8-flash-lite-tts', seconds: 15 }, { model: 'gemini-3.8-flash-tts', seconds: 15 },
+  ] },
 };
 
 /** @type {GoogleGenAI | undefined} */
@@ -43,17 +51,20 @@ export function gemini() {
 /** @param {unknown} error */
 const statusOf = (error) => Number(/** @type {any} */ (error)?.status ?? /** @type {any} */ (error)?.statusCode ?? 0);
 
+/** Google's own word for what went wrong, such as RESOURCE_EXHAUSTED. Never the message, which can hold more. @param {unknown} error */
+const reasonOf = (error) => /"(?:status|code)":\s*"(\w{3,40})"/.exec(String(/** @type {any} */ (error)?.message))?.[1] ?? String(/** @type {any} */ (error)?.name ?? 'Error');
+
 /** Models that failed a moment ago, and when to try them again. @type {Map<string, number>} */
 const resting = new Map();
 export const wakeAll = () => resting.clear();
 /** @param {string} model @param {number} ms */
 export const rest = (model, ms) => resting.set(model, Date.now() + ms);
 
-/** @typedef {{ model: string, status: number, ms: number }} Failure */
+/** @typedef {{ model: string, status: number, reason: string, ms: number }} Failure */
 
 /**
  * Asks the first model. When it fails, or stays silent for longer than `patience`, the next one is asked as well, and the
- * first to answer wins. The others are stopped. A refused key ends it at once.
+ * first to answer wins. The others are stopped.
  * @template T
  * @param {Job} job
  * @param {(choice: Choice, signal: AbortSignal) => Promise<T>} attempt
@@ -75,7 +86,8 @@ export async function firstToAnswer({ choices, patience }, attempt, { onFailure,
   };
   const stopAll = () => { for (const { stop } of asked.values()) stop.abort(); };
 
-  let busy = false;
+  /** @type {Failure[]} */
+  const failures = [];
   while (asked.size || queue.length) {
     if (queue.length) ask();
     /** @type {NodeJS.Timeout | undefined} */
@@ -101,22 +113,25 @@ export async function firstToAnswer({ choices, patience }, attempt, { onFailure,
         throw error;
       }
       const status = statusOf(error);
-      const failure = { model: first.model, status, ms: Date.now() - started };
+      const failure = { model: first.model, status, reason: reasonOf(error), ms: Date.now() - started };
+      failures.push(failure);
       // The request holds the person's form, so only the model and the status are logged.
-      console.error(JSON.stringify({ at: 'gemini', ...failure, name: /** @type {any} */ (error)?.name }));
+      console.error(JSON.stringify({ at: 'gemini', ...failure }));
       onFailure?.(failure);
-      if (status === 401 || status === 403) {
+      if (status === 401) {
         clearTimeout(timer);
         stopAll();
         throw new AppError(503, 'not_configured', 'Gemini refused the key');
       }
       rest(first.model, failure.ms > 5000 ? 300_000 : 60_000);
-      busy ||= status === 429 || status === 503;
       if (queue.length || !asked.size) break;
     }
     clearTimeout(timer);
   }
-  throw busy ? new AppError(429, 'busy') : new AppError(502, 'gemini_failed');
+  // A key can be refused for one model and accepted for another, so this is only certain when all of them say so.
+  const refused = failures.length > 0 && failures.every((f) => f.status === 403);
+  const busy = failures.some((f) => f.status === 429 || f.status === 503);
+  throw Object.assign(refused ? new AppError(503, 'not_configured', 'Gemini refused the key') : busy ? new AppError(429, 'busy') : new AppError(502, 'gemini_failed'), { tried: failures });
 }
 
 /** @param {{ [k: string]: any }} schema */

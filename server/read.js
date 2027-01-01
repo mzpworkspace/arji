@@ -52,7 +52,7 @@ fields, in the order a person should answer them, normally top to bottom:
 - kind "choice" is for boxes to tick or words to circle. Put every choice in options, with the small square itself (or the word to circle) as its box_2d, and as the field's box_2d the area around them all.
 - kind "number" is for what is written only in digits, such as an age, a phone number or a postcode.
 - kind "signature" includes thumb impressions. "photo" is a place to paste a photograph. "declaration" is a printed statement the person vouches for. "office" is anything only an official fills in.
-- private is true for identity numbers, bank account and card numbers, passwords and codes.
+- private is true only for identity numbers, bank account and card numbers, passwords and secret codes. Phone numbers, postcodes, ages and amounts are not private.
 - Places that are already filled in, or blacked out, are not fields.
 - question: in ${lang}, how you would ask a neighbour aloud. One short spoken sentence, everyday words, no form jargon. For a private field, ask them to type it themselves.
 - help: in ${lang}, one or two sentences on what the field means and where to find the answer. For a declaration, say plainly what the person would be agreeing to, including any penalty it mentions.
@@ -123,16 +123,82 @@ async function withinPause(words) {
   }
 }
 
+/** @typedef {{ image: { data: string, mime_type: string }, lang: string, signal: AbortSignal, send: (event: object) => void }} Page */
+
+/** @param {any} meta */
+const heading = (meta) => { const purpose = str(meta.purpose, 400); return { type: 'form', title: str(meta.title, 200), purpose, signature: sign(purpose) }; };
+/** @param {string} tail */
+const papers = (tail) => { const { carry } = JSON.parse(tail); return (Array.isArray(carry) ? carry : []).slice(0, 12).map((/** @type {unknown} */ c) => str(c, 200)).filter(Boolean); };
+/** @param {import('./fields.js').Field} field */
+const signatures = (field) => ({ question: sign(field.question), help: sign(field.help) });
+
+/**
+ * A quick first look: what the blanks are and how to ask for them, so that the conversation can begin. Where they are is
+ * settled by readPage. Fails quietly, because the page is being read anyway.
+ * @param {Page} page @param {{ headSent: boolean }} shared
+ */
+async function glance({ image, lang, signal, send }, shared) {
+  /** @type {string[]} */
+  let carry = [];
+  let count = 0, model = '';
+  try {
+    const reading = await firstToAnswer(JOBS.glance, (choice, s) => open(choice, s, image, lang), { signal });
+    model = reading.model;
+    let text = reading.first, shown = 0;
+    for (;;) {
+      const { head, items, tail } = partialFields(text);
+      if (head && shown === 0) {
+        const meta = JSON.parse(head);
+        if (meta.is_form !== true) break;
+        if (!shared.headSent) { shared.headSent = true; send(heading(meta)); }
+      }
+      for (; shown < items.length; shown++) {
+        const field = cleanField(JSON.parse(items[shown]), count, 'd');
+        if (field) { count++; send({ type: 'draft', field, signatures: signatures(field) }); }
+      }
+      const more = await withinPause(reading.words);
+      if (more === null) { if (tail) carry = papers(tail); break; }
+      text += more;
+    }
+    reading.stop();
+  } catch (error) {
+    if (!signal.aborted) console.error(JSON.stringify({ at: 'glance', name: /** @type {any} */ (error)?.name }));
+  }
+  if (!signal.aborted) send({ type: 'drafted', count, model });
+  return { count, carry, model };
+}
+
+/** Both looks at once. @param {Page & { job: import('./gemini.js').Job, mayTurn: boolean }} page */
+async function readBoth(page) {
+  const stop = new AbortController();
+  const shared = { headSent: false };
+  const quick = glance({ ...page, signal: AbortSignal.any([page.signal, stop.signal]) }, shared);
+  try {
+    await readPage(page, shared, async (event) => {
+      // The page is about to be turned and sent again. The questions stay, so let them all arrive.
+      if (event.type === 'turn') await quick;
+      page.send(event);
+    });
+  } catch (error) {
+    const { count, carry, model } = await quick;
+    // Nobody could point exactly. A rough place that can be corrected by hand is better than an empty form.
+    if (count === 0 || page.signal.aborted || (error instanceof AppError && error.code === 'not_a_form')) throw error;
+    page.send({ type: 'done', rough: true, model, count, carry });
+  } finally {
+    stop.abort();
+  }
+}
+
 /**
  * Reads one page and sends each blank as soon as its JSON is complete. When a model breaks off in the middle, the next one
  * reads the page again, and only the blanks that are not on the screen yet are sent.
- * @param {{ image: { data: string, mime_type: string }, lang: string, job: import('./gemini.js').Job, mayTurn: boolean,
- *   send: (event: object) => void, signal: AbortSignal }} page
+ * @param {Page & { job: import('./gemini.js').Job, mayTurn: boolean }} page
+ * @param {{ headSent: boolean }} shared @param {(event: any) => void | Promise<void>} send
  */
-async function readPage({ image, lang, job, mayTurn, send, signal }) {
+async function readPage({ image, lang, job, mayTurn, signal }, shared, send) {
   /** @type {import('./fields.js').Field[]} */
   const found = [];
-  let headSent = false, left = job.choices;
+  let checked = false, left = job.choices;
   for (;;) {
     const reading = await firstToAnswer({ ...job, choices: left }, (choice, s) => open(choice, s, image, lang), {
       signal, onFailure: (failure) => send({ type: 'tried', ...failure }),
@@ -143,38 +209,35 @@ async function readPage({ image, lang, job, mayTurn, send, signal }) {
       let text = reading.first, shown = 0;
       for (;;) {
         const { head, items, tail } = partialFields(text);
-        if (head && !headSent) {
+        if (head && !checked) {
           const meta = JSON.parse(head);
           if (meta.is_form !== true) throw new AppError(422, 'not_a_form');
           if (mayTurn && ['left', 'right', 'half'].includes(meta.turn)) {
-            send({ type: 'turn', turn: meta.turn, model: reading.model });
+            await send({ type: 'turn', turn: meta.turn, model: reading.model });
             return;
           }
-          headSent = true;
-          const purpose = str(meta.purpose, 400);
-          send({ type: 'form', title: str(meta.title, 200), purpose, signature: sign(purpose) });
+          checked = true;
+          if (!shared.headSent) { shared.headSent = true; send(heading(meta)); }
         }
         for (; shown < items.length; shown++) {
           const field = cleanField(JSON.parse(items[shown]), found.length);
           // A second reader starts from the top again. What the first one found is already on the screen.
           if (!field || found.slice(0, before).some((old) => sameBlank(old.box, field.box))) continue;
           found.push(field);
-          send({ type: 'field', field, signatures: { question: sign(field.question), help: sign(field.help) } });
+          send({ type: 'field', field, signatures: signatures(field) });
         }
         const more = await withinPause(reading.words);
         if (more !== null) { text += more; continue; }
         if (!tail) throw Object.assign(new Error('the answer stopped early'), { status: 502 });
-        const { carry } = JSON.parse(tail);
         if (found.length === 0) throw new AppError(422, 'not_a_form');
-        send({ type: 'done', model: reading.model, count: found.length,
-          carry: (Array.isArray(carry) ? carry : []).slice(0, 12).map((/** @type {unknown} */ c) => str(c, 200)).filter(Boolean) });
+        send({ type: 'done', model: reading.model, count: found.length, carry: papers(tail) });
         return;
       }
     } catch (error) {
       if (error instanceof AppError || signal.aborted) throw error;
       const status = Number(/** @type {any} */ (error)?.status ?? 0);
       console.error(JSON.stringify({ at: 'reading', model: reading.model, status, name: /** @type {any} */ (error)?.name }));
-      send({ type: 'tried', model: reading.model, status, ms: Date.now() - started });
+      send({ type: 'tried', model: reading.model, status, reason: 'broke off', ms: Date.now() - started });
       rest(reading.model, 60_000);
       left = left.filter((c) => c.model !== reading.model);
       if (left.length === 0) throw new AppError(502, 'cut_off');
@@ -215,7 +278,8 @@ export async function read(request) {
     // The test page can ask for one of the same models by name, to compare them.
     const choices = body.model ? JOBS.read.choices.filter((c) => c.model === body.model) : JOBS.read.choices;
     if (choices.length === 0) throw new AppError(400, 'bad_request', 'Unknown model');
-    return linesOfJson((send, signal) => readPage({ image, lang, job: { ...JOBS.read, choices }, mayTurn: body.may_turn === true, send, signal }), { 'cache-control': 'no-store' });
+    const page = { image, lang, job: { ...JOBS.read, choices }, mayTurn: body.may_turn === true };
+    return linesOfJson((send, signal) => (body.glance === false ? readPage({ ...page, send, signal }, { headSent: false }, send) : readBoth({ ...page, send, signal })), { 'cache-control': 'no-store' });
   } catch (error) {
     return errorResponse(error);
   }
@@ -241,7 +305,7 @@ export async function readSample(request) {
     if (!file) throw new AppError(404, 'bad_request', 'Unknown sample');
     gemini();
     const image = { data: (await readFile(file)).toString('base64'), mime_type: 'image/jpeg' };
-    return linesOfJson((send, signal) => readPage({ image, lang, job: JOBS.read, mayTurn: false, send, signal }),
+    return linesOfJson((send, signal) => readBoth({ image, lang, job: JOBS.read, mayTurn: false, send, signal }),
       { 'cache-control': 'public, max-age=0, s-maxage=86400' }, true);
   } catch (error) {
     return errorResponse(error);

@@ -1,5 +1,6 @@
 import { isRightToLeft, LANGUAGES, textFor } from './i18n.js';
-import { loadPen, planInk, snapToLine, toPixels, write, writeOn } from './lib/draw.js';
+import { align, alike } from './lib/align.js';
+import { loadPen, planInk, snapCells, snapToLine, toPixels, write, writeOn } from './lib/draw.js';
 import { makePdf } from './lib/pdf.js';
 import { answerRequest, canBeSpoken, hasLongNumber } from './lib/privacy.js';
 import { ApiError, blobToBase64, cornersOf, jpegOf, layFlat, openFile, post, postStream, Recorder, Speaker, turned } from './lib/device.js';
@@ -34,7 +35,7 @@ const recorder = new Recorder();
 /** Everything about the form on the desk. Lives in memory only, and is gone when the page closes. */
 const blank = () => ({
   pages: [], strokes: [], sample: null, // the picture
-  fields: [], title: '', purpose: null, carry: [], reading: false, started: false, readDone: Promise.resolve(), run: 0, // what Gemini read
+  fields: [], title: '', purpose: null, carry: [], reading: false, started: false, glanced: Promise.resolve(), introduced: false, run: 0, // what Gemini read
   values: new Map(), skipped: new Set(), current: null, note: null, unsent: null, review: null, // the conversation
   handsFree: false, silences: 0, inkRun: 0, shown: false,
 });
@@ -125,6 +126,7 @@ function startOver() {
   speaker.stop();
   recorder.cancel();
   form.run = -1;
+  watching(false);
   form.inkRun++;
   form = blank();
   screen('start');
@@ -319,45 +321,55 @@ async function readForm() {
   const mine = form;
   const run = ++form.run;
   const here = () => mine === form && run === form.run;
-  Object.assign(form, { fields: [], values: new Map(), skipped: new Set(), current: null, title: '', purpose: null, carry: [], note: null, unsent: null, review: null, reading: true, started: false, shown: false });
-  let finishReading;
-  form.readDone = new Promise((done) => { finishReading = done; });
+  Object.assign(form, { fields: [], values: new Map(), skipped: new Set(), current: null, title: '', purpose: null, carry: [], note: null, unsent: null, review: null, reading: true, started: false, introduced: false, shown: false });
   const pen = loadPen('A');
+  /** Kept when the quick look at a page is over, whatever came of it. */
+  const glances = form.pages.map(() => { let over; const look = new Promise((done) => { over = done; }); return { look, over }; });
+  form.glanced = Promise.all(glances.map((g) => g.look));
   screen('fill');
   $('pages').replaceChildren(...form.pages.map(deskSheet));
+  $('pages').dataset.reading = '';
   zoom(1);
   showDesk();
-  let problem = null;
-  try {
-    for (const [index, page] of form.pages.entries()) {
-      for (let turns = 0; ; turns++) {
-        const turn = await readPage(page, turns < 2, here, (event) => {
-          if (event.type === 'form') {
-            form.title ||= event.title;
-            form.purpose ??= { text: event.purpose, signature: event.signature, shared: !!form.sample };
-            speaker.prepare(form.purpose);
-            if (!form.started) showDesk();
-          } else if (event.type === 'field') {
-            addField(event, index);
-            pen.then(() => { if (here()) keepAsking(); });
-          } else if (event.type === 'done') form.carry.push(...event.carry);
-        });
-        if (!here()) return;
-        if (!turn) break;
-        page.original = turned(page.original, turn);
-        page.cover = turned(page.cover, turn);
-        const old = page.sheet;
-        old.replaceWith(deskSheet(page));
-      }
+  const read = async (page, index) => {
+    for (let turns = 0; ; turns++) {
+      page.exact = [];
+      const turn = await readPage(page, turns, here, (event) => {
+        if (event.type === 'form') {
+          form.title ||= event.title;
+          form.purpose ??= { text: event.purpose, signature: event.signature, shared: !!form.sample };
+          speaker.prepare(form.purpose);
+          if (!form.started) showDesk();
+        } else if (event.type === 'draft') {
+          // When the careful look was the quicker one, its blanks are already being asked about.
+          if (page.exact.length === 0 || form.fields.some((f) => f.page === page && !f.spot)) addDraft(event, index);
+          pen.then(() => { if (here()) keepAsking(); });
+        } else if (event.type === 'drafted') glances[index].over();
+        else if (event.type === 'field') {
+          addExact(event, index);
+          pen.then(() => { if (here()) keepAsking(); });
+        } else if (event.type === 'done') {
+          form.carry.push(...event.carry);
+          settle(page, event.rough);
+        }
+      });
+      if (!here() || !turn) return;
+      page.original = turned(page.original, turn);
+      page.cover = turned(page.cover, turn);
+      const old = page.sheet;
+      old.replaceWith(deskSheet(page));
     }
-    await pen;
-  } catch (error) {
-    if (!here()) return;
-    problem = error;
-  }
+  };
+  const results = await Promise.allSettled(form.pages.map(async (page, index) => {
+    try { await read(page, index); } finally { glances[index].over(); }
+  }));
+  await pen;
   if (!here()) return;
+  const problem = results.find((result) => result.status === 'rejected')?.reason;
+  // A page that was only glanced at still gets its rough places, so that nothing that was said is lost.
+  if (problem) for (const page of form.pages) settle(page, true);
   form.reading = false;
-  finishReading();
+  delete $('pages').dataset.reading;
   if (problem) explain(problem);
   if (problem && !form.fields.some(isOpen)) showCoverAgain();
   else keepAsking();
@@ -379,7 +391,7 @@ function deskSheet(page) {
 }
 
 /** Reads one page. Gives back how it has to be turned first, when it lies on its side. */
-async function readPage(page, mayTurn, here, onEvent) {
+async function readPage(page, turns, here, onEvent) {
   let turn = null;
   const take = (event) => {
     if (!here()) return;
@@ -395,7 +407,8 @@ async function readPage(page, mayTurn, here, onEvent) {
       // Nothing was kept for this sample and nothing came. It is read like any other form.
     }
   }
-  await postStream('/api/read', { lang, image: await jpegOf(page.cover), may_turn: mayTurn }, take);
+  // After a turn only the places are looked for again. The questions are here already.
+  await postStream('/api/read', { lang, image: await jpegOf(page.cover), may_turn: turns < 2, glance: turns === 0 }, take);
   return turn;
 }
 
@@ -404,7 +417,7 @@ function keepAsking() {
   const next = form.current ? null : nextOpen();
   if (next && !form.busy) {
     form.started = true;
-    ask(next, { first: true });
+    ask(next);
   } else if (!form.reading && !form.current) ask(null);
   else if (form.current && !form.busy) showCount();
 }
@@ -415,23 +428,87 @@ function showCoverAgain() {
   notice(message);
 }
 
-function addField({ field, signatures }, index) {
+/** A blank that has a name and a question, but no place on the page yet. */
+function addDraft({ field, signatures }, index) {
   const page = form.pages[index];
+  const draft = { ...field, signatures, page, id: `p${index}${field.id}`, rect: null, spot: null };
+  const after = form.fields.findLastIndex((f) => form.pages.indexOf(f.page) <= index);
+  form.fields.splice(after + 1, 0, draft);
+  showFound(form.fields.length);
+}
+
+const showFound = (n) => { const count = $('found'); if (count) count.textContent = `${n} ${t.found}`; };
+
+/** Works out the place of a blank in pixels, and puts its mark on the page. */
+function place(field, page) {
   const { width: W, height: H } = page.canvas;
-  const rect = field.kind === 'choice' || field.cells ? toPixels(field.box, W, H) : snapToLine(page.grey, toPixels(field.box, W, H), H);
-  const added = {
-    ...field, signatures, page, rect, id: `p${index}${field.id}`,
-    options: field.options.map((o) => ({ label: o.label, rect: toPixels(o.box, W, H) })),
-  };
-  added.spot = el('button', { className: 'spot', ariaLabel: field.label, onclick: () => { if (form.started && !form.busy && isOpen(added)) ask(added); } });
-  Object.assign(added.spot.style, {
+  let rect = toPixels(field.box, W, H);
+  if (field.cells) ({ rect, cells: field.cells } = snapCells(page.grey, rect, field.cells, W, H));
+  else if (field.kind !== 'choice') rect = snapToLine(page.grey, rect, H);
+  field.rect = rect;
+  field.options = field.options.map((o) => ({ label: o.label, rect: toPixels(o.box, W, H) }));
+  field.spot = el('button', { className: 'spot', ariaLabel: field.label, onclick: () => {
+    const target = field.owner ?? field;
+    if (form.started && !form.busy && form.fields.includes(target) && isOpen(target)) ask(target);
+  } });
+  Object.assign(field.spot.style, {
     left: `${(rect.x / W) * 100}%`, top: `${(rect.y / H) * 100}%`, width: `${(rect.w / W) * 100}%`, height: `${(rect.h / H) * 100}%`,
   });
-  form.fields.push(added);
-  page.sheet.append(added.spot);
+  page.sheet.append(field.spot);
+  return field;
+}
+
+/** A blank whose exact place is known. It lights up now, and is joined with its question when the whole page is read. */
+function addExact({ field, signatures }, index) {
+  const page = form.pages[index];
+  const exact = place({ ...field, signatures, page, id: `p${index}${field.id}` }, page);
+  page.exact.push(exact);
+  if (!form.fields.some((f) => f.page === page && !f.spot)) form.fields.push(exact);
   markSpots();
-  const count = $('found');
-  if (count) count.textContent = `${form.fields.length} ${t.found}`;
+}
+
+/** Joins the questions of a page with the exact places, and writes the answers that were waiting for a place. */
+function settle(page, rough) {
+  const drafts = form.fields.filter((f) => f.page === page && !f.spot);
+  if (drafts.length === 0) return;
+  if (rough) for (const draft of drafts) place(draft, page);
+  else {
+    const partners = align(drafts, page.exact);
+    const joined = page.exact.map((exact) => {
+      const draft = partners.get(exact);
+      if (!draft) return exact;
+      const { rect, spot, kind, cells, options, format } = exact;
+      if (exact.private && !draft.private) Object.assign(draft, { question: exact.question, help: exact.help, signatures: exact.signatures });
+      Object.assign(draft, { rect, spot, kind, cells, options, format, private: draft.private || exact.private });
+      exact.owner = draft;
+      keepWhatFits(draft);
+      return draft;
+    });
+    const at = form.fields.indexOf(drafts[0]);
+    form.fields = form.fields.filter((f) => f.page !== page);
+    form.fields.splice(at, 0, ...joined);
+    for (const draft of drafts) if (!draft.spot) { form.values.delete(draft.id); form.skipped.delete(draft.id); }
+  }
+  if (form.current && !form.fields.includes(form.current)) form.current = null;
+  markSpots();
+  const waiting = form.fields.filter((f) => f.page === page && form.values.has(f.id)).map((f) => f.id);
+  const { current } = form;
+  const goOn = () => { if (current && form.current === current && current.rect) bringIntoView(current); };
+  if (waiting.length) showInk(waiting, goOn);
+  else goOn();
+  // The question on the desk may have turned out to be a secret one, or to have choices.
+  if (current && form.current === current && !form.busy && !form.typing && !recorder.active) showDesk();
+}
+
+/** An answer was given before the blank was measured. It goes if it turns out not to fit. */
+function keepWhatFits(field) {
+  const value = form.values.get(field.id);
+  if (value === undefined) return;
+  if (field.kind === 'choice') {
+    const [best] = field.options.toSorted((a, b) => alike(b.label, value) - alike(a.label, value));
+    if (best && alike(best.label, value) > 0.6) form.values.set(field.id, best.label);
+    else form.values.delete(field.id);
+  } else if (!canBeSpoken(field) && !field.private || field.cells && field.kind !== 'date' && [...value].length > field.cells) form.values.delete(field.id);
 }
 
 // Step 3: one question at a time
@@ -443,7 +520,8 @@ const nextOpen = (after) => {
 };
 
 function markSpots() {
-  for (const f of form.fields) {
+  for (const f of [...form.fields, ...form.pages.flatMap((p) => (p.exact ?? []).filter((e) => !e.owner && !form.fields.includes(e)))]) {
+    if (!f.spot) continue;
     f.spot.className = ['spot', form.values.has(f.id) && 'done', f.private && 'locked', !isOpen(f) && 'hand',
       form.current === f && 'current'].filter(Boolean).join(' ');
   }
@@ -455,12 +533,22 @@ function repaint(except = []) {
   for (const page of form.pages) {
     const ctx = page.canvas.getContext('2d');
     ctx.drawImage(page.original, 0, 0);
-    for (const f of form.fields) if (f.page === page && form.values.has(f.id) && !except.includes(f.id)) write(ctx, f, form.values.get(f.id), page.canvas.height);
+    for (const f of form.fields) if (f.rect && f.page === page && form.values.has(f.id) && !except.includes(f.id)) write(ctx, f, form.values.get(f.id), page.canvas.height);
   }
 }
 
 const calm = () => globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 const NIB = '<svg aria-hidden="true" viewBox="0 0 60 60"><path d="M2 58l6-17L44 5a6 6 0 0 1 8 0l3 3a6 6 0 0 1 0 8L19 52z" fill="#1c2230"/><path d="M2 58l6-17 11 11z" fill="#1b3a9c"/></svg>';
+
+/** Moves the page along when the pen leaves the part that can be seen. */
+function follow({ page, spot }) {
+  const box = $('pages');
+  const top = page.sheet.offsetTop + spot.offsetTop;
+  if (top < box.scrollTop + 24 || top + spot.offsetHeight > box.scrollTop + box.clientHeight - 40) box.scrollTo({ top: Math.max(0, top - box.clientHeight * 0.3), behavior: 'smooth' });
+}
+
+/** While the pen writes, the page gets the room and the desk steps back. */
+const watching = (on) => document.body.classList.toggle('writing', on);
 
 /** Writes answers one after the other, the way a hand with a pen would. Any other drawing in between finishes it at once. */
 async function inkIn(ids, { longest = 900 } = {}) {
@@ -472,8 +560,9 @@ async function inkIn(ids, { longest = 900 } = {}) {
   for (const id of ids) {
     const field = fieldById(id);
     const value = form.values.get(id);
-    if (!field || value === undefined) continue;
+    if (!field?.rect || value === undefined) continue;
     const { canvas, sheet } = field.page;
+    follow(field);
     const ctx = canvas.getContext('2d');
     const ink = planInk(ctx, field, value, canvas.height);
     const time = Math.min(longest, 160 + [...value].length * 38);
@@ -493,15 +582,20 @@ async function inkIn(ids, { longest = 900 } = {}) {
 
 /** The whole form again, from empty to full, in a few seconds. */
 async function replay() {
-  const ids = form.fields.filter((f) => form.values.has(f.id)).map((f) => f.id);
+  const ids = form.fields.filter((f) => f.rect && form.values.has(f.id)).map((f) => f.id);
   zoom(1);
+  watching(true);
   $('pages').scrollTo({ top: 0, behavior: 'smooth' });
-  await inkIn(ids, { longest: Math.max(120, 4200 / Math.max(1, ids.length)) });
+  repaint(ids);
+  await new Promise((go) => { setTimeout(go, 450); });
+  await inkIn(ids, { longest: Math.max(140, 5500 / Math.max(1, ids.length)) });
+  watching(false);
 }
 
 const zoom = (by) => $('pages').style.setProperty('--zoom', String(by));
 
 function bringIntoView(field) {
+  if (!field.rect) return zoom(1);
   const box = $('pages');
   const wide = field.rect.w / field.page.canvas.width;
   zoom(innerWidth < 860 ? Math.min(2.2, Math.max(1, 0.8 / Math.max(wide, 0.36))) : 1);
@@ -516,20 +610,22 @@ function bringIntoView(field) {
 /** Steps back, so that the person sees the ink land on the page, and then goes on. */
 async function showInk(ids, next) {
   const mine = form;
+  const placed = form.fields.filter((f) => f.rect && ids.includes(f.id)).map((f) => f.id);
+  if (placed.length === 0) return next(); // They are written as soon as the page is measured.
   zoom(1);
-  const first = fieldById(ids[0]);
-  repaint(ids);
-  await new Promise((go) => { setTimeout(go, 360); });
-  if (mine !== form) return;
-  $('pages').scrollTo({ top: Math.max(0, first.page.sheet.offsetTop + first.spot.offsetTop - 60), left: 0, behavior: 'smooth' });
-  await inkIn(ids);
-  setTimeout(next, 700);
+  watching(true);
+  repaint(placed);
+  await new Promise((go) => { setTimeout(go, 380); });
+  if (mine === form) await inkIn(placed);
+  const run = form.inkRun;
+  setTimeout(() => { if (run === form.inkRun) watching(false); next(); }, 700);
 }
 
 const questionOf = (field) => ({ text: field.question, signature: field.signatures.question, shared: !!form.sample });
 
-async function ask(field, { speakNote = false, first = false } = {}) {
+async function ask(field, { speakNote = false } = {}) {
   recorder.cancel();
+  watching(false);
   form.current = field;
   form.typing = false;
   form.unsent = null;
@@ -540,7 +636,7 @@ async function ask(field, { speakNote = false, first = false } = {}) {
   if (!field) {
     zoom(1);
     if (landing) await showInk(landing, () => {});
-    if (form.current) return;
+    if (form.current || form.reading) return;
     finished(note);
     return;
   }
@@ -548,7 +644,9 @@ async function ask(field, { speakNote = false, first = false } = {}) {
   else bringIntoView(field);
   $('live').textContent = field.question;
   const mine = form;
-  const saying = speaker.say([first && form.purpose, note?.spoken, questionOf(field)], lang);
+  const intro = !form.introduced && form.purpose;
+  form.introduced = true;
+  const saying = speaker.say([intro, note?.spoken, questionOf(field)], lang);
   speaker.prepare(questionOf(nextOpen(field) ?? field));
   const heard = await saying;
   // In a conversation nobody presses a button between sentences. The first tap on the microphone starts one.
@@ -570,7 +668,7 @@ async function tell(said) {
   showDesk();
   try {
     // One sentence can answer blanks further down, so give the reading a moment to get there.
-    await Promise.race([form.readDone, new Promise((go) => { setTimeout(go, 5000); })]);
+    await Promise.race([form.glanced, new Promise((go) => { setTimeout(go, 5000); })]);
     if (mine !== form) return;
     const result = await post('/api/answer', answerRequest(form.fields, form.values, field.id, lang, said));
     await loadPen(result.writes.map((w) => w.value).join(''));
@@ -710,8 +808,10 @@ const countOf = (field) => {
 const showCount = () => { const count = $('count'); if (count && form.current) count.textContent = countOf(form.current); };
 
 function noteLines() {
-  const { note } = form;
+  const note = form.note && { ...form.note, ids: form.note.ids.filter((id) => fieldById(id) && form.values.has(id)) };
   if (!note) return [];
+  // A long list would push the next question off the screen, and the page shows what belongs where.
+  if (note.ids.length > 4) return [el('div', { className: 'said' }, el('strong', {}, `${t.wrote} `), ...note.ids.map((id) => el('b', { dir: 'auto' }, form.values.get(id))))];
   const lines = note.ids.map((id) => el('span', { className: 'ink', dir: 'auto' }, `${fieldById(id).label}: `, el('b', {}, form.values.get(id))));
   return [el('div', { className: 'said' }, ...(lines.length ? [el('strong', {}, t.wrote), ...lines] : [el('span', { lang, dir: 'auto' }, note.reply)]))];
 }

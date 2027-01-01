@@ -24,6 +24,9 @@ const PRIVATE_LABEL = new RegExp(
   'iu',
 );
 
+/** Numbers that are only right when every box has a digit. An amount of money may leave boxes empty, these may not. They are not secrets. */
+const WHOLE_NUMBER = /mobile|phone|pin\s*code|postal|post\s*code|\bzip\b|मोबाइल|फ़?ोन|दूरभाष|पिन|મોબાઇલ|મોબાઈલ|ફોન|પિન/iu;
+
 /** @param {string} label */
 export const isPrivateLabel = (label) => PRIVATE_LABEL.test(label);
 
@@ -47,9 +50,9 @@ export const str = (v, max) => (typeof v === 'string' ? v.trim().slice(0, max) :
 
 /**
  * Turns one raw field from the model into a Field, or null when there is no usable place to write.
- * @param {any} raw @param {number} index @returns {Field | null}
+ * @param {any} raw @param {number} index @param {string} [prefix] @returns {Field | null}
  */
-export function cleanField(raw, index) {
+export function cleanField(raw, index, prefix = 'f') {
   const label = str(raw?.label, 200);
   const box = cleanBox(raw?.box_2d);
   if (!label || !box) return null;
@@ -62,15 +65,12 @@ export function cleanField(raw, index) {
   let kind = KINDS.includes(raw.kind) ? raw.kind : 'text';
   if (kind === 'choice' && options.length === 0) kind = 'text';
   return {
-    id: `f${index}`, label, kind, box, options,
+    id: `${prefix}${index}`, label, kind, box, options,
     cells: Number.isInteger(raw.cells) && raw.cells > 1 && raw.cells <= 60 ? raw.cells : 0,
-    private: !BY_HAND.has(kind) && kind !== 'choice' && (raw.private === true || isPrivateLabel(label)),
+    private: !BY_HAND.has(kind) && kind !== 'choice' && (isPrivateLabel(label) || (raw.private === true && !WHOLE_NUMBER.test(label))),
     format: str(raw.format, 120), question: str(raw.question, 400), help: str(raw.help, 600),
   };
 }
-
-/** Numbers that are only right when every box has a digit. An amount of money may leave boxes empty, these may not. */
-const WHOLE_NUMBER = /mobile|phone|pin\s*code|postal|post\s*code|\bzip\b|मोबाइल|फ़?ोन|दूरभाष|पिन|મોબાઇલ|મોબાઈલ|ફોન|પિન/iu;
 
 /** @param {number} day @param {number} month @param {number} year */
 const realDate = (day, month, year) => {

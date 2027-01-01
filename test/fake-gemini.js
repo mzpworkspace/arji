@@ -1,13 +1,17 @@
 // Stands in for the Gemini API at the network, so that the real SDK builds the real requests.
 import { beforeEach, mock } from 'node:test';
-import { wakeAll } from '../server/gemini.js';
+import { gemini, wakeAll } from '../server/gemini.js';
 
 process.env.GEMINI_API_KEY = 'test-key';
 
 /** @type {{ url: string, body: any, raw: string, signal: AbortSignal }[]} */
 export const calls = [];
 /** What to answer next: a function from the request body to a Response. */
-export const script = { reply: (_body) => new Response('{}', { status: 500 }) };
+export const script = {
+  reply: (_body) => new Response('{}', { status: 500 }),
+  /** What the live model does once it is connected. Without this it cannot be reached. */
+  live: null,
+};
 
 const realFetch = globalThis.fetch;
 mock.method(globalThis, 'fetch', async (input, init) => {
@@ -19,7 +23,12 @@ mock.method(globalThis, 'fetch', async (input, init) => {
   return Promise.race([script.reply(JSON.parse(raw)), gaveUp]);
 });
 mock.method(console, 'error', () => {});
-beforeEach(wakeAll);
+mock.method(gemini().live, 'connect', async (options) => {
+  if (!script.live) throw Object.assign(new Error('no live model'), { status: 500 });
+  setImmediate(script.live, options);
+  return { sendRealtimeInput() {}, close() {} };
+});
+beforeEach(() => { wakeAll(); script.live = null; });
 
 const jsonHeaders = { headers: { 'content-type': 'application/json' } };
 const done = (content) => new Response(JSON.stringify({ id: 'i1', status: 'completed', steps: [{ type: 'model_output', content }] }), jsonHeaders);

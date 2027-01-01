@@ -4,10 +4,11 @@ import { evenLight, findPage, flatSize, straighten } from './page.js';
 
 /** An error with a code that i18n.js has words for. */
 export class ApiError extends Error {
-  /** @param {string} code */
-  constructor(code) {
+  /** @param {string} code @param {{ model: string, status: number, reason: string, ms: number }[]} [tried] the models that were asked in vain */
+  constructor(code, tried = []) {
     super(code);
     this.code = code;
+    this.tried = tried;
   }
 }
 
@@ -22,7 +23,7 @@ async function send(path, body, signal) {
   }
   if (response.ok) return response;
   const problem = await response.json().catch(() => ({}));
-  throw new ApiError(problem.error ?? 'other');
+  throw new ApiError(problem.error ?? 'other', problem.tried);
 }
 
 /** @param {string} path @param {object} body */

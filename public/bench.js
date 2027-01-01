@@ -14,6 +14,8 @@ async function run(button, job) {
   try { await job(); } finally { button.disabled = false; }
 }
 
+const why = ({ model, status, reason, ms }) => `${model}: ${status || ''} ${reason}, ${(ms / 1000).toFixed(1)} s`;
+
 const chosen = new URLSearchParams(location.search).get('model') ?? undefined; // /bench?model=... reads with that model alone
 
 /** @param {(name: string) => Promise<{ image: { type: string, data: string }, note?: string }>} take how to get the picture of a form */
@@ -23,12 +25,13 @@ const readForms = async (take) => {
     const { image, note = '' } = await take(form);
     const started = performance.now();
     const found = [];
-    let model = '', first = 0;
+    let model = '', asked = 0;
     const tried = [];
     try {
       await postStream('/api/read', { lang: 'en', model: chosen, image }, (event) => {
-        if (event.type === 'field') { first ||= performance.now() - started; found.push(event.field); }
-        if (event.type === 'tried') tried.push(`${event.model}: ${event.status || 'no answer'}, ${(event.ms / 1000).toFixed(1)} s`);
+        if (event.type === 'draft' || event.type === 'field') asked ||= performance.now() - started;
+        if (event.type === 'field') found.push(event.field);
+        if (event.type === 'tried') tried.push(why(event));
         if (event.type === 'done') model = event.model;
       });
     } catch (error) {
@@ -37,7 +40,7 @@ const readForms = async (take) => {
     }
     const s = scoreForm(fields, found);
     row('form-rows', cell(form + note), out(s.found, s.blanks), out(s.kind, s.blanks), out(s.place, s.blanks), out(s.locked, s.secrets),
-      cell(String(s.extra), s.extra ? 'bad' : 'ok'), cell((first / 1000).toFixed(1)), seconds(started), cell([model, ...tried.map((t) => `after ${t}`)].join(', ')));
+      cell(String(s.extra), s.extra ? 'bad' : 'ok'), cell((asked / 1000).toFixed(1)), seconds(started), cell([model, ...tried.map((t) => `after ${t}`)].join(', ')));
   }
 };
 
@@ -88,7 +91,7 @@ $('voice').onclick = (e) => run(e.currentTarget, async () => {
     const listened = ((performance.now() - started) / 1000).toFixed(1);
     show(`Said: ${written.reply} (${spoke} s). Heard: ${heard.heard} Wrote: ${heard.writes.map((w) => w.value).join(', ') || 'nothing'} (${listened} s, ${heard.model}).`);
   } catch (error) {
-    show(`Did not work: ${error.code ?? error.message}`);
+    show(`Did not work: ${error.code ?? error.message}. ${(error.tried ?? []).map(why).join('; ')}`);
   }
 });
 

@@ -16,7 +16,7 @@ export const json = (data, status = 200) =>
 
 /** @param {unknown} error */
 export function errorResponse(error) {
-  if (error instanceof AppError) return json({ error: error.code }, error.status);
+  if (error instanceof AppError) return json({ error: error.code, ...(error.tried.length ? { tried: error.tried } : {}) }, error.status);
   console.error(JSON.stringify({ at: 'server', name: /** @type {any} */ (error)?.name }));
   return json({ error: 'server_error' }, 500);
 }

@@ -67,6 +67,9 @@ const typeAnswer = async (text) => {
   $('#desk .entry').dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true }));
 };
 
+/** The name that the page gave to a blank. @param {any} body @param {string} label */
+const idOf = (body, label) => JSON.parse(body.input[0].text.split('\n')[1]).find((f) => f.label === label)?.id ?? 'none';
+
 const AADHAAR = '4821 7733 9056';
 
 test('a form is filled from start to finish, and a locked number never leaves the page', async () => {
@@ -84,13 +87,13 @@ test('a form is filled from start to finish, and a locked number never leaves th
         rawField({ label: 'Village', box_2d: row(4), question: 'કયું ગામ?' }),
         rawField({ label: 'I declare this is true', kind: 'declaration', box_2d: row(5) }),
         rawField({ label: 'Signature', kind: 'signature', box_2d: row(6) }),
-      ]), { gate });
+      ]), body.model.includes('lite') ? {} : { gate });
     }
-    if (body.input.length === 1) return says({ read_back: 'તમારું નામ રમેશ પટેલ છે.', doubts: [{ id: 'p0f4', say: 'આ ગામ છે કે તાલુકો?' }] });
+    if (body.input.length === 1) return says({ read_back: 'તમારું નામ રમેશ પટેલ છે.', doubts: [{ id: JSON.parse(body.input[0].text).find((f) => f.label === 'Village').id, say: 'આ ગામ છે કે તાલુકો?' }] });
     const said = body.input[1].text;
     if (said.includes('ગામ')) return fails(503);
-    if (said.includes('Ramesh')) return says({ heard: said, intent: 'answer', reply: 'લખી દીધું.', writes: [{ id: 'p0f0', value: 'RAMESH PATEL' }, { id: 'p0f1', value: '05/05/1980' }] });
-    return says({ heard: said, intent: 'answer', reply: 'લખી દીધું.', writes: [{ id: 'p0f4', value: 'VAGHROL' }] });
+    if (said.includes('Ramesh')) return says({ heard: said, intent: 'answer', reply: 'લખી દીધું.', writes: [{ id: idOf(body, 'Full name'), value: 'RAMESH PATEL' }, { id: idOf(body, 'Date of birth'), value: '05/05/1980' }] });
+    return says({ heard: said, intent: 'answer', reply: 'લખી દીધું.', writes: [{ id: idOf(body, 'Village'), value: 'VAGHROL' }] });
   };
 
   await import('../public/app.js');
@@ -100,14 +103,16 @@ test('a form is filled from start to finish, and a locked number never leaves th
   $('#read').click();
   await until(() => $('#desk h2')?.textContent === 'તમારું નામ શું છે?', 'the first question');
   assert.match($('#count').textContent, /…$/, 'the first question is asked while the page is still being read');
-  readOn();
-  await until(() => $('#count').textContent === '1 / 5', 'the rest of the page');
 
   await typeAnswer(`my number is ${AADHAAR}`);
   assert.equal($('#desk h2').textContent, 'તમારું નામ શું છે?', 'a long number typed in the wrong place is held back');
 
   await typeAnswer('Ramesh Patel, born 5 May 1980');
   await until(() => $('.locked-note'), 'the locked question, past the date that the same sentence answered');
+  assert.ok(!drawn.includes('RAMESH PATEL'), 'nothing is written before the places are known');
+  readOn();
+  await until(() => drawn.includes('RAMESH PATEL') && $('#count').textContent === '3 / 5', 'the answers that were waiting for their places');
+  assert.equal(window.document.querySelectorAll('.spot').length, 7);
   assert.equal($('.mic'), null, 'a locked field has no microphone');
   await typeAnswer(AADHAAR);
   await until(() => button('Female'), 'the choices');
@@ -139,12 +144,12 @@ test('a form is filled by someone who only speaks: no language chosen, a page on
   script.reply = (body) => {
     if (body.model.includes('tts')) return speaks('RIFF');
     if (body.stream) {
-      return streams(rawForm([rawField({ question: 'نام؟', box_2d: [100, 200, 130, 800] }), rawField({ label: 'Village', question: 'گاؤں؟', box_2d: [200, 200, 230, 800] })], { turn: readings++ ? 'none' : 'left', purpose: 'بینک کا فارم' }));
+      return streams(rawForm([rawField({ question: 'نام؟', box_2d: [100, 200, 130, 800] }), rawField({ label: 'Village', question: 'گاؤں؟', box_2d: [200, 200, 230, 800] })], { turn: body.model.includes('lite') || readings++ ? 'none' : 'left', purpose: 'بینک کا فارم' }));
     }
     if (body.input.length === 1 && body.input[0].type === 'audio') return says({ language: 'ur', reply: 'فارم کی تصویر لیجیے' });
     if (body.input.length === 1) return says({ read_back: 'x', doubts: [] });
     heard.push(body.input[1].type);
-    return says({ heard: 'x', intent: 'answer', reply: 'لکھ دیا', writes: [heard.length === 1 ? { id: 'p0f0', value: 'RAMESH' } : { id: 'p0f1', value: 'VAGHROL' }] });
+    return says({ heard: 'x', intent: 'answer', reply: 'لکھ دیا', writes: [heard.length === 1 ? { id: idOf(body, 'Full name'), value: 'RAMESH' } : { id: idOf(body, 'Village'), value: 'VAGHROL' }] });
   };
 
   $('#guess').click();
@@ -163,12 +168,12 @@ test('a form is filled by someone who only speaks: no language chosen, a page on
   $('.tools .primary').click();
   $('#read').click();
   await until(() => $('#desk h2')?.textContent === 'نام؟', 'the first question, after the page was turned');
-  assert.equal(readings, 2);
 
   $('.mic').click();
   await until(() => $('#desk .primary')?.textContent === 'PDF ڈاؤن لوڈ کیجیے', 'the finished form');
   assert.deepEqual(heard, ['audio', 'audio'], 'the second answer was heard without another tap');
   assert.ok(drawn.includes('VAGHROL'));
+  assert.equal(readings, 2, 'the page was turned and measured again');
   assert.equal(mic.open, 0, 'the microphone is closed');
 });
 

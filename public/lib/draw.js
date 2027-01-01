@@ -30,25 +30,71 @@ export function layoutText(measure, value, w, h, pageH) {
   }
 }
 
+/** @typedef {(x: number, y: number) => number} Grey brightness 0-255 */
+
 /**
  * Moves the bottom of a box up or down onto a ruled line when there is one close by, so that words sit on the line.
- * @param {(x: number, y: number) => number} grey brightness 0-255 @param {Rect} r @param {number} pageH @returns {Rect}
+ * A line is darker than the paper just above and just below it, along most of its length.
+ * @param {Grey} grey @param {Rect} r @param {number} pageH @returns {Rect}
  */
 export function snapToLine(grey, r, pageH) {
-  const reach = Math.round(pageH * 0.008);
+  const reach = Math.round(pageH * 0.013), apart = Math.max(3, Math.round(pageH * 0.0025));
   const bottom = Math.round(r.y + r.h);
-  const step = Math.max(1, Math.floor(r.w / 60));
-  let best = null, bestShare = 0.7;
-  for (let y = Math.max(0, bottom - reach); y <= Math.min(pageH - 1, bottom + reach); y++) {
-    let dark = 0, seen = 0;
+  const step = Math.max(1, Math.floor(r.w / 80));
+  let best = null, bestScore = 0;
+  for (let y = Math.max(apart, bottom - reach); y <= Math.min(pageH - 1 - apart, bottom + reach); y++) {
+    let dark = 0, seen = 0, depth = 0;
     for (let x = Math.round(r.x + r.w * 0.05); x < r.x + r.w * 0.95; x += step) {
       seen++;
-      const paper = Math.max(grey(x, Math.max(0, y - reach)), grey(x, Math.min(pageH - 1, y + reach)));
-      if (grey(x, y) < paper - 35) dark++;
+      // Paper photographed at a slight angle: the line may be a pixel or two higher at one end.
+      const here = Math.min(grey(x, y - 1), grey(x, y), grey(x, y + 1));
+      const drop = Math.min(grey(x, y - apart), grey(x, y + apart)) - here;
+      if (drop > 14) { dark++; depth += Math.min(drop, 90) + (here === grey(x, y) ? 1 : 0); }
     }
-    if (seen && dark / seen > bestShare) { best = y; bestShare = dark / seen; }
+    const score = seen && dark / seen > 0.6 ? depth / seen : 0;
+    if (score > bestScore) { best = y; bestScore = score; }
   }
-  return best === null || best - r.y < 4 ? r : { ...r, h: best - 1 - r.y };
+  const line = best ?? bottom;
+  // The place to write is often marked as thin as the line itself. Words need room above it.
+  const top = Math.max(0, Math.min(r.y, line - 1 - pageH * 0.0165));
+  return { ...r, y: top, h: line - 1 - top };
+}
+
+/**
+ * Finds the upright lines of a row of letter boxes, and with them how many boxes there are and where the row begins and ends.
+ * Gives back what it was given when the lines are not clear.
+ * @param {Grey} grey @param {Rect} r @param {number} cells @param {number} pageW @param {number} pageH @returns {{ rect: Rect, cells: number }}
+ */
+export function snapCells(grey, r, cells, pageW, pageH) {
+  const pitch = r.w / cells;
+  const from = Math.max(2, Math.round(r.x - pitch * 0.8)), to = Math.min(pageW - 3, Math.round(r.x + r.w + pitch * 0.8));
+  /** How dark a column is against the paper beside it. */
+  const dark = new Float32Array(to - from + 1);
+  const rows = [0.25, 0.35, 0.45, 0.55, 0.65, 0.75].map((share) => Math.min(pageH - 1, Math.round(r.y + r.h * share)));
+  for (let x = from; x <= to; x++) {
+    const drops = rows.map((y) => Math.min(grey(Math.max(0, x - 3), y), grey(Math.min(pageW - 1, x + 3), y)) - grey(x, y)).sort((p, q) => p - q);
+    dark[x - from] = Math.max(0, drops[2]);
+  }
+  /** The darkest column within two pixels. @param {number} x */
+  const near = (x) => { let most = 0; for (let d = -2; d <= 2; d++) most = Math.max(most, dark[Math.round(x) - from + d] ?? 0); return most; };
+  let best = null, bestScore = 0;
+  for (let n = Math.max(2, cells - 3); n <= cells + 3; n++) {
+    for (let x0 = from + 2; x0 <= Math.min(to, r.x + pitch * 0.8); x0++) {
+      if (near(x0) < 10) continue;
+      for (let p = pitch * 0.78; p <= pitch * 1.28; p += 0.12) {
+        const end = x0 + n * p;
+        if (end > to || Math.abs(end - r.x - r.w) > pitch * 0.8) continue;
+        let found = 0, sum = 0;
+        for (let i = 0; i <= n; i++) { const d = near(x0 + i * p); if (d >= 10) found++; sum += Math.min(d, 60) - (dark[Math.round(x0 + i * p) - from] ?? 0) * -0.3; }
+        if (found < (n + 1) * 0.9) continue;
+        // A line just outside means that a box was left out.
+        const more = (near(x0 - p) >= 10 ? 1 : 0) + (near(end + p) >= 10 ? 1 : 0);
+        const score = (sum / (n + 1)) * (found / (n + 1)) - more * 12;
+        if (score > bestScore) { bestScore = score; best = { x: x0, w: n * p, n }; }
+      }
+    }
+  }
+  return best ? { rect: { ...r, x: best.x, w: best.w }, cells: best.n } : { rect: r, cells };
 }
 
 /**
