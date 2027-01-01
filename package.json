@@ -18,9 +18,13 @@
     "@google/genai": "^3.12.0"
   },
   "devDependencies": {
+    "@fontsource-variable/anek-bangla": "^6.0.0",
     "@fontsource-variable/anek-devanagari": "^6.0.0",
     "@fontsource-variable/anek-gujarati": "^6.0.0",
     "@fontsource-variable/anek-latin": "^6.0.2",
+    "@fontsource-variable/anek-tamil": "^6.0.0",
+    "@fontsource-variable/anek-telugu": "^6.0.0",
+    "@fontsource-variable/noto-sans-arabic": "^6.0.1",
     "@fontsource/courier-prime": "^6.0.1",
     "@types/node": "^26.6.12",
     "jsdom": "^31.3.0",

@@ -79,10 +79,10 @@ export function partialFields(text) {
 }
 
 /**
- * @param {string} model @param {{ data: string, mime_type: string }} image @param {string} lang
+ * @param {import('./gemini.js').Choice} choice @param {{ data: string, mime_type: string }} image @param {string} lang
  * @param {(event: object) => void} send @param {{ sent: boolean }} progress
  */
-async function readWith(model, image, lang, send, progress) {
+async function readWith({ model, thinking, seconds }, image, lang, send, progress) {
   const stream = await gemini().interactions.create({
     model,
     store: false,
@@ -93,8 +93,8 @@ async function readWith(model, image, lang, send, progress) {
       { type: 'image', ...image, resolution: 'high' },
     ],
     response_format: jsonFormat(SCHEMA),
-    generation_config: { thinking_level: 'low' },
-  }, { timeout_ms: 100_000, retries: { strategy: 'none' } });
+    generation_config: { thinking_level: thinking },
+  }, { timeout_ms: seconds * 1000, retries: { strategy: 'none' } });
 
   let text = '', shown = 0, count = 0, headSent = false;
   for await (const event of stream) {
@@ -135,9 +135,9 @@ export async function read(request) {
         const send = (/** @type {object} */ event) => controller.enqueue(encoder.encode(`${JSON.stringify(event)}\n`));
         const progress = { sent: false };
         try {
-          await withFallback(MODELS.read, async (model) => {
+          await withFallback(MODELS.read, async (choice) => {
             try {
-              await readWith(model, image, lang, send, progress);
+              await readWith(choice, image, lang, send, progress);
             } catch (error) {
               // Part of the page is already on the screen, so a second model would write its fields twice.
               if (progress.sent && !(error instanceof AppError)) throw new AppError(502, 'cut_off');

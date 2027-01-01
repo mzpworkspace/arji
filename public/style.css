@@ -2,6 +2,11 @@
 @font-face { font-family: Anek; src: url(/fonts/anek-latin.woff2) format('woff2'); font-weight: 100 800; font-stretch: 75% 125%; font-display: swap; unicode-range: U+0-FF, U+131, U+152-153, U+2000-206F, U+20AC, U+2122; }
 @font-face { font-family: Anek; src: url(/fonts/anek-devanagari.woff2) format('woff2'); font-weight: 100 800; font-display: swap; unicode-range: U+900-97F, U+A8E0-A8FF, U+200C-200D, U+25CC; }
 @font-face { font-family: Anek; src: url(/fonts/anek-gujarati.woff2) format('woff2'); font-weight: 100 800; font-display: swap; unicode-range: U+A80-AFF, U+200C-200D, U+25CC; }
+@font-face { font-family: Anek; src: url(/fonts/anek-bangla.woff2) format('woff2'); font-weight: 100 800; font-display: swap; unicode-range: U+980-9FF; }
+@font-face { font-family: Anek; src: url(/fonts/anek-tamil.woff2) format('woff2'); font-weight: 100 800; font-display: swap; unicode-range: U+B80-BFF; }
+@font-face { font-family: Anek; src: url(/fonts/anek-telugu.woff2) format('woff2'); font-weight: 100 800; font-display: swap; unicode-range: U+C00-C7F; }
+@font-face { font-family: Anek; src: url(/fonts/noto-sans-arabic.woff2) format('woff2'); font-weight: 100 900; font-display: swap; unicode-range: U+600-6FF, U+750-77F, U+8A0-8FF, U+FB50-FDFF, U+FE70-FEFC; }
+@font-face { font-family: Anek; src: url(/fonts/anek-latin-vietnamese.woff2) format('woff2'); font-weight: 100 800; font-stretch: 75% 125%; font-display: swap; unicode-range: U+102-103, U+110-111, U+128-129, U+168-169, U+1A0-1A1, U+1AF-1B0, U+300-309, U+323, U+1EA0-1EF9, U+20AB; }
 @font-face { font-family: 'Anek Devanagari'; src: url(/fonts/anek-devanagari.woff2) format('woff2'); font-weight: 100 800; }
 @font-face { font-family: 'Anek Gujarati'; src: url(/fonts/anek-gujarati.woff2) format('woff2'); font-weight: 100 800; }
 @font-face { font-family: 'Courier Prime'; src: url(/fonts/courier-prime-bold.woff2) format('woff2'); font-weight: 700; }
@@ -68,7 +73,9 @@ main { flex: 1; display: flex; flex-direction: column; min-height: 0; }
 
 /* The desk: where Arji asks and the person answers */
 .cover, .fill { flex: 1; display: flex; flex-direction: column; min-height: 0; height: calc(100dvh - 4rem); }
-.cover canvas { touch-action: pinch-zoom; cursor: crosshair; }
+/* The whole page is in view, because one finger draws here and cannot scroll as well. */
+.cover .sheet { width: fit-content; }
+.cover canvas { touch-action: pinch-zoom; cursor: crosshair; width: auto; max-width: 100%; max-height: calc(100dvh - 23rem); }
 .desk { background: var(--paper); border-top: 1px solid var(--line); padding: 1rem 1.1rem max(1rem, env(safe-area-inset-bottom)); display: grid; gap: .8rem; align-content: start; max-height: 62dvh; overflow: auto; }
 .desk h2 { font-size: 1.45rem; font-weight: 650; line-height: 1.28; text-wrap: balance; }
 .progress { display: flex; justify-content: space-between; align-items: center; gap: 1rem; color: var(--soft); font-size: .95rem; }
@@ -77,6 +84,7 @@ main { flex: 1; display: flex; flex-direction: column; min-height: 0; }
 :dir(rtl) .bar i { transform-origin: right; }
 .printed { font-family: 'Courier Prime', Anek, monospace; font-size: .95rem; color: var(--soft); }
 .said { padding: .55rem .8rem; background: #e9eefb; border-radius: 4px; }
+.said .ink { display: inline-block; margin-inline-start: .8rem; }
 .said b { color: var(--pen); font-family: 'Courier Prime', Anek, monospace; overflow-wrap: anywhere; }
 .talk { display: flex; align-items: center; gap: 1rem; }
 .mic { flex: none; width: 84px; height: 84px; border-radius: 50%; background: var(--pad); color: #fff; display: grid; place-items: center; }
@@ -104,6 +112,7 @@ main { flex: 1; display: flex; flex-direction: column; min-height: 0; }
 
 @media (min-width: 860px) {
   .cover, .fill { flex-direction: row; }
+  .cover canvas { max-height: calc(100dvh - 6rem); }
   .desk { width: 27rem; flex: none; max-height: none; border-top: 0; border-inline-start: 1px solid var(--line); padding: 1.6rem; gap: 1.1rem; }
   .start { padding-top: 3rem; gap: 1.2rem; }
   .actions { display: flex; }

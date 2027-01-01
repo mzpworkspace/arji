@@ -36,6 +36,14 @@ test('a busy model is replaced by the next, and when all are busy the page is to
   assert.deepEqual(await lines(await read(ask('/api/read', { lang: 'en', image: picture }))), [{ type: 'error', error: 'busy' }]);
 });
 
+test('a model that failed is left alone for a minute', async () => {
+  script.reply = (body) => (body.model === 'gemini-3.5-flash-lite' ? fails(429) : says({ heard: '', intent: 'skip', reply: 'ok', writes: [] }));
+  const say = () => answer(ask('/api/answer', { lang: 'en', fields: [field()], current: 'p0f0', text: 'hello' }));
+  await say();
+  await say();
+  assert.deepEqual(calls.map((c) => c.body.model), ['gemini-3.5-flash-lite', 'gemini-3.1-flash-lite', 'gemini-3.1-flash-lite']);
+});
+
 test('a stream that breaks half way is reported, not written twice by a second model', async () => {
   const form = rawForm([rawField(), rawField()]);
   script.reply = () => streams(form, { cutAt: JSON.stringify(form).length - 30 });
@@ -106,6 +114,7 @@ test('dates, cells and choices are checked by code', () => {
   const f = (over) => ({ kind: 'text', cells: 0, options: [], ...over });
   assert.equal(fitValue(f({ kind: 'date' }), '29/02/2023'), null);
   assert.equal(fitValue(f({ kind: 'date' }), '29-2-2024'), '29/02/2024');
+  assert.equal(fitValue(f({ kind: 'date', cells: 8 }), '15081975'), '15/08/1975');
   assert.equal(fitValue(f({ kind: 'number', cells: 10 }), '98765 43210'), '9876543210');
   assert.equal(fitValue(f({ kind: 'choice', options: ['Yes'] }), 'maybe'), null);
   assert.equal(fitValue(f({ kind: 'signature' }), 'Ramesh'), null, 'a signature is never written');

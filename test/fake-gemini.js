@@ -1,5 +1,6 @@
 // Stands in for the Gemini API at the network, so that the real SDK builds the real requests.
-import { mock } from 'node:test';
+import { beforeEach, mock } from 'node:test';
+import { wakeAll } from '../server/gemini.js';
 
 process.env.GEMINI_API_KEY = 'test-key';
 
@@ -17,6 +18,7 @@ mock.method(globalThis, 'fetch', async (input, init) => {
   return script.reply(JSON.parse(raw));
 });
 mock.method(console, 'error', () => {});
+beforeEach(wakeAll);
 
 const jsonHeaders = { headers: { 'content-type': 'application/json' } };
 const done = (content) => new Response(JSON.stringify({ id: 'i1', status: 'completed', steps: [{ type: 'model_output', content }] }), jsonHeaders);

@@ -78,7 +78,7 @@ export function fitValue(field, raw) {
   if (!value || BY_HAND.has(field.kind)) return null;
   if (field.kind === 'choice') return field.options.find((o) => o.toLowerCase() === value.toLowerCase()) ?? null;
   if (field.kind === 'date') {
-    const m = /^(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})$/.exec(value);
+    const m = /^(\d{1,2})[/. -](\d{1,2})[/. -](\d{4})$/.exec(value) ?? /^(\d\d)(\d\d)(\d{4})$/.exec(value);
     if (!m || !realDate(Number(m[1]), Number(m[2]), Number(m[3]))) return null;
     return `${m[1].padStart(2, '0')}/${m[2].padStart(2, '0')}/${m[3]}`;
   }

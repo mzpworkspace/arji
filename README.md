@@ -38,7 +38,7 @@ Phone                                          Server                       Gemi
 photo or PDF, cover numbers  ── /api/read ───▶ read.js    ── picture ─────▶ gemini-helium
 blanks light up one by one   ◀── JSON lines ── checks each ◀─ JSON stream ── finds blanks, writes questions
 question is heard            ── /api/speak ──▶ speak.js   ── sentence ────▶ gemini-3.8-flash-tts
-spoken answer                ── /api/answer ─▶ answer.js  ── sound ───────▶ gemini-3.8-flash
+spoken answer                ── /api/answer ─▶ answer.js  ── sound ───────▶ gemini-3.5-flash-lite
 ink appears on the form      ◀── values ────── fields.js  ◀─ JSON ───────── hears, translates, fills several blanks
 locked numbers, drawing, PDF: on the phone only
 ```
@@ -88,7 +88,7 @@ of every blank. The set includes questions, corrections, impossible dates and so
 ## Made with
 
 Gemini API through `@google/genai`; [PDF.js](https://mozilla.github.io/pdf.js/) (Apache-2.0) to open PDFs; the
-[Anek](https://github.com/EkType/Anek) and [Courier Prime](https://quoteunquoteapps.com/courierprime/) typefaces (OFL). The sample
+[Anek](https://github.com/EkType/Anek), Noto Sans Arabic and [Courier Prime](https://quoteunquoteapps.com/courierprime/) typefaces (OFL). The sample
 bank, office and clinic are invented. The code was written with the help of an AI coding assistant.
 
 MIT licence.

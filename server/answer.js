@@ -72,7 +72,7 @@ export async function answer(request) {
       : { type: /** @type {const} */ ('audio'), ...media(body.audio, /^audio\/(webm|ogg|m4a|aac|mpeg|wav)$/) };
     const today = new Date().toISOString().slice(0, 10);
 
-    const result = await withFallback(MODELS.answer, async (model) => {
+    const result = await withFallback(MODELS.answer, async ({ model, thinking, seconds }) => {
       const interaction = await gemini().interactions.create({
         model,
         store: false,
@@ -82,8 +82,8 @@ export async function answer(request) {
           said,
         ],
         response_format: jsonFormat(SCHEMA),
-        generation_config: { thinking_level: 'low' },
-      }, { timeout_ms: 30_000, retries: { strategy: 'none' } });
+        generation_config: { thinking_level: thinking },
+      }, { timeout_ms: seconds * 1000, retries: { strategy: 'none' } });
       return { ...JSON.parse(interaction.output_text ?? ''), model };
     });
 

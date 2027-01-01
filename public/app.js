@@ -286,6 +286,14 @@ function bringIntoView(field) {
   }, 380);
 }
 
+/** Steps back for a moment, so that the person sees the ink land on the page, and then goes on. */
+function showInk(ids, next) {
+  zoom(1);
+  const first = fieldById(ids[0]);
+  setTimeout(() => $('pages').scrollTo({ top: Math.max(0, first.page.sheet.offsetTop + first.spot.offsetTop - 60), left: 0, behavior: 'smooth' }), 360);
+  setTimeout(next, ids.length > 1 ? 2600 : 1500);
+}
+
 function ask(field, { speakNote = false } = {}) {
   form.current = field;
   form.typing = false;
@@ -297,7 +305,8 @@ function ask(field, { speakNote = false } = {}) {
     if (speakNote && form.note) speaker.say([form.note.spoken], lang);
     return;
   }
-  bringIntoView(field);
+  if (speakNote && form.note?.ids.length) showInk(form.note.ids, () => { if (form.current === field) bringIntoView(field); });
+  else bringIntoView(field);
   $('live').textContent = field.question;
   speaker.say([speakNote && form.note?.spoken, { text: field.question, signature: field.signatures.question }], lang);
 }
@@ -388,6 +397,8 @@ function skip() {
 
 function showDesk() {
   const desk = $('desk');
+  if (desk.shown !== form.current) desk.scrollTop = 0;
+  desk.shown = form.current;
   if (form.reading) {
     desk.replaceChildren(el('h2', {}, t.reading), el('p', { className: 'working', id: 'found' }, `${form.fields.length} ${t.found}`));
     return;
@@ -416,8 +427,8 @@ function showDesk() {
 function noteLines() {
   const { note } = form;
   if (!note) return [];
-  const lines = note.ids.map((id) => el('div', { dir: 'auto' }, `${fieldById(id).label}: `, el('b', {}, form.values.get(id))));
-  return [el('div', { className: 'said' }, ...(lines.length ? [el('span', {}, t.wrote), ...lines] : [el('span', { lang, dir: 'auto' }, note.reply)]))];
+  const lines = note.ids.map((id) => el('span', { className: 'ink', dir: 'auto' }, `${fieldById(id).label}: `, el('b', {}, form.values.get(id))));
+  return [el('div', { className: 'said' }, ...(lines.length ? [el('strong', {}, t.wrote), ...lines] : [el('span', { lang, dir: 'auto' }, note.reply)]))];
 }
 
 function inputsFor(field) {

@@ -7,7 +7,7 @@ export async function speak(request) {
     limit(request, 'speak', 120);
     const { text, signature } = await readJson(request);
     if (typeof text !== 'string' || !text || text.length > 600 || !signed(text, signature)) throw new AppError(403, 'bad_request');
-    const audio = await withFallback(MODELS.speak, async (model) => {
+    const audio = await withFallback(MODELS.speak, async ({ model, seconds }) => {
       const interaction = await gemini().interactions.create({
         model,
         store: false,
@@ -17,7 +17,7 @@ export async function speak(request) {
         }],
         response_format: { type: 'audio' },
         generation_config: { speech_config: [{ voice: 'Kore' }] },
-      }, { timeout_ms: 25_000, retries: { strategy: 'none' } });
+      }, { timeout_ms: seconds * 1000, retries: { strategy: 'none' } });
       const data = interaction.output_audio?.data;
       if (!data) throw Object.assign(new Error('no audio'), { status: 502 });
       return new Uint8Array(Buffer.from(data, 'base64'));
